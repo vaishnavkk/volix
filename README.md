@@ -1,53 +1,102 @@
 # Volix
 
-A native Android app (Kotlin, `minSdk 26`, `targetSdk 35`) that replaces broken hardware volume buttons with a conflict-free screen-edge swipe gesture and a customizable LottieFiles-animated floating volume bar.
+**A customizable screen-edge volume control for Android.**
 
-## Download APK
+Volix replaces unreliable or broken hardware volume buttons with configurable edge gestures and an animated floating volume HUD. It is built with Kotlin and Jetpack Compose for Android 8.0 and newer.
 
-[![Download volix.apk](https://img.shields.io/badge/Download-volix.apk_(v1.0.5)-6B5CE7?style=for-the-badge&logo=android&logoColor=white)](https://github.com/vaishnavkk/volix/releases/latest/download/volix.apk)
+[![Latest Release](https://img.shields.io/github/v/release/vaishnavkk/volix?style=for-the-badge&logo=github)](https://github.com/vaishnavkk/volix/releases/latest)
+[![Android](https://img.shields.io/badge/Android-8.0+-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://developer.android.com/)
+[![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
 
-**[⬇️ Direct One-Click Download: volix.apk](https://github.com/vaishnavkk/volix/releases/latest/download/volix.apk)**
+## Download
 
-- Tap the button or link above on your Android device to download `volix.apk` directly, then open it to install.
-- View all releases: [Volix Releases](https://github.com/vaishnavkk/volix/releases)
+[![Download volix.apk](https://img.shields.io/badge/Download-volix.apk_(latest)-6B5CE7?style=for-the-badge&logo=android&logoColor=white)](https://github.com/vaishnavkk/volix/releases/latest/download/volix.apk)
 
-### Install via ADB
+**[Download the latest APK](https://github.com/vaishnavkk/volix/releases/latest/download/volix.apk)** from GitHub Releases.
 
 ```bash
+# Optional: install from a downloaded APK
 adb install -r volix.apk
 ```
 
 ## Features
 
-- **System Overlay & Foreground Service** — Uses `SYSTEM_ALERT_WINDOW` with a guided permission card, an Android 14+ `specialUse` foreground service with a silent low-importance notification, and an optional `BOOT_COMPLETED` auto-start receiver.
-- **Single Source of Truth (`StateFlow<VolixUiState>`)** — Drives the edge handle and floating volume overlay synchronously during drags while ignoring incoming `AudioManager` volume broadcasts until touch release + a `150ms` debounce window, eliminating fill-bar/percentage lag.
-- **Conflict-Free Edge Gesture** — Slim overlay handle with `setSystemGestureExclusionRects()` (capped at `200dp` on API 29+) and tightened touch-slop axis locking so vertical Left/Right swipes and horizontal Top-edge swipes don't fight Android's Back gesture.
-- **Uniform HUD Scale (`0.5x`–`1.2x`)** — Dedicated slider and **Compact (`0.6x`) / Standard (`1.0x`) / Large (`1.2x`)** quick chips persisted in DataStore, scaling container bounds, corner radius, padding, typography, and inner Lottie track proportionally without clipping or affecting the edge handle size.
-- **Rigid-Body Rotation & Landscape Centering** — Single unified edge setting that automatically tracks the physical side of your phone across `0°`, `+90°`, `-90°`, and `180°` rotations (including direct `180°` landscape flips via `DisplayListener`) and centers cleanly along the edge in landscape.
-- **Material You Dynamic Tinting (Toggleable)** — Live DataStore-backed toggle to switch both bundled Lottie animations and card colors between your Android 12+ wallpaper palette (M3 fallback on Android 8–11) and original preset colors without restarting the service.
-- **Rapid Fluid Lottie Volume Bar & Predefined Haptics** — Hardware-accelerated `LottieAnimationView` that pops in instantly, throttles `AudioManager.setStreamVolume(..., flags = 0)` to integer step boundaries, supports optional auto-detection of active stream (`STREAM_MUSIC`, `STREAM_VOICE_CALL`, `STREAM_RING`, `STREAM_ALARM`), and emits `VibrationEffect.createPredefined(EFFECT_TICK)` (with fallback) per step plus a stronger boundary pulse at `0%`/`100%`.
-- **Upgraded Built-in & Custom Animations** — Bundles fluid **Minimal Vertical Liquid Bar** (auto-rotates with swapped bounds) and **Pulsing Speaker Icon** (always upright), plus SAF import for custom `.json` / `.lottie` files with validation and automatic fallback.
-- **Material 3 Settings UI** — Clean Jetpack Compose dashboard with a minimal On/Off toggle, spring-animated live preview reflecting HUD Scale in real time with Test button and quick `0% / 50% / 100%` buttons, presets/import manager, unified edge & overlay card, and in-app version display (`v1.0.5`).
+- **Screen-edge gestures** — Swipe along a configurable left, right, or top edge to adjust volume without changing the hardware buttons.
+- **Fluid volume HUD** — Use the bundled liquid bar or pulsing speaker animation; a uniform HUD scale control adjusts the full display without changing the edge handle size.
+- **Fast, lag-free updates** — During drags, the overlay tracks user input immediately and briefly suppresses external volume broadcasts to keep the fill bar and percentage synchronized.
+- **Conflict-free overlays** — System gesture exclusion areas and axis locking help preserve Android back gestures and avoid accidental edge conflicts.
+- **Custom Lottie presets** — Import `.json` or `.lottie` animations through Android Storage Access Framework.
+- **Rotation-aware layout** — Portrait and landscape profiles track the physical screen edge, including direct 180-degree rotations.
+- **Material You support** — Dynamically tint animations and interface colors with your wallpaper palette on Android 12+.
+- **Adaptive audio streams** — Optionally control media, call, ringtone, or alarm volume, or select the active stream automatically.
+- **Haptic feedback** — Get tactile feedback at volume steps and at minimum or maximum volume.
+- **Launch controls** — Start Volix manually or automatically after a reboot.
+- **Material 3 settings** — Preview, test, and configure the HUD with live scale, position, and preset controls from a Jetpack Compose dashboard.
+
+## Permissions
+
+Volix requests only the permissions needed for its overlay and background behavior:
+
+| Permission | Purpose |
+| --- | --- |
+| `SYSTEM_ALERT_WINDOW` | Draw the edge handle and floating volume HUD over other apps |
+| `FOREGROUND_SERVICE` / `SPECIAL_USE` | Keep the configured edge gesture service running |
+| `POST_NOTIFICATIONS` | Show the required foreground-service status notification on Android 13+ |
+| `VIBRATE` | Provide optional haptic feedback |
+| `RECEIVE_BOOT_COMPLETED` | Start the service after reboot when auto-start is enabled |
+
+The notification can be muted in Android notification settings. Volix does not require accounts, internet access, or runtime media permissions.
+
+## How to Use
+
+1. Install Volix and open the app.
+2. Grant **Draw over other apps** permission.
+3. Enable Volix with the main switch.
+4. Choose a screen edge and adjust position, size, sensitivity, timeout, and haptics.
+5. Select a built-in animation or import a custom Lottie preset.
+6. Swipe along the edge to change volume.
+
+The gesture is designed to avoid conflict with Android system gestures and to leave system gesture areas available. OEM behavior and Android gesture exclusions may vary.
+
+## Requirements
+
+- Android 8.0 (API 26) or newer
+- Android Studio with JDK 17 for building from source
+- Overlay permission
 
 ## Build from Source
 
 ```bash
+git clone https://github.com/vaishnavkk/volix.git
+cd volix
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-The debug APK is generated at:
+The debug APK is created at:
 
 ```text
 app/build/outputs/apk/debug/volix-debug.apk
 ```
 
-## Publishing a New Release
-
-Bump `versionCode` and `versionName` in `app/build.gradle.kts`, commit, and push a tag matching `v*`:
+## Tests
 
 ```bash
-git tag v1.0.1
-git push origin v1.0.1
+./gradlew testDebugUnitTest
 ```
 
-The GitHub Actions workflow in `.github/workflows/release.yml` automatically runs unit tests, builds the debug APK, and publishes it to GitHub Releases.
+The test suite covers audio stream resolution, volume-step mapping, orientation positioning, Lottie validation/tinting, and bundled animation assets.
+
+## Release Process
+
+The `.github/workflows/release.yml` workflow runs unit tests and builds `volix.apk` when a `v*` tag is pushed.
+
+```bash
+# Update versionCode and versionName in app/build.gradle.kts first
+git tag v1.0.5
+git push origin v1.0.5
+```
+
+## Contributing
+
+Bug reports and pull requests are welcome. Include Android version, device model, reproduction steps, and relevant logs for gesture or overlay issues.
