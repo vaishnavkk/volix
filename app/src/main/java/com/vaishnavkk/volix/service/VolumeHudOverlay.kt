@@ -1,6 +1,7 @@
 package com.vaishnavkk.volix.service
 
 import android.content.Context
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -29,8 +30,9 @@ import kotlin.math.roundToInt
  * inside a non-touchable TYPE_APPLICATION_OVERLAY window.
  *
  * Adapts layout orientation and swaps [LottieAnimationView] dimensions when rotating
- * the vertical liquid bar 90° for Landscape horizontal (Top-edge) mode, while keeping
- * the pulsing speaker upright at a comfortable square size and applying Material You tinting.
+ * the vertical liquid bar 90° for Landscape horizontal (Top-edge) mode, keeps the pulsing
+ * speaker upright, and supports live toggling of Material You tinting without restarting
+ * the foreground service.
  */
 class VolumeHudOverlay(
     private val context: Context,
@@ -50,6 +52,9 @@ class VolumeHudOverlay(
 
     private var isAttached = false
     private var requestedPresetId: String? = null
+    private var hasAppliedConfig = false
+    private var useMaterialYouTint: Boolean = true
+    private var isCustomCompositionActive: Boolean = false
     var effectivePreset: LottiePreset = LottiePreset.BUNDLED_LIQUID_BAR
         private set
     private var currentShape: HudShape = HudShape.VERTICAL_BAR
@@ -105,34 +110,59 @@ class VolumeHudOverlay(
         }
     }
 
-    fun setPreset(preset: LottiePreset) {
-        if (requestedPresetId == preset.id) return
-        requestedPresetId = preset.id
-        loadJob?.cancel()
+    /**
+     * Applies preset and dynamic Material You tint changes live without restarting
+     * the overlay service. Skips redundant work if neither changed.
+     */
+    fun applyPresetAndTint(preset: LottiePreset, useMaterialYouTint: Boolean) {
+        val presetChanged = requestedPresetId != preset.id
+        val tintChanged = !hasAppliedConfig || this.useMaterialYouTint != useMaterialYouTint
+        if (!presetChanged && !tintChanged) return
 
-        val view = lottieView
+        this.useMaterialYouTint = useMaterialYouTint
+        hasAppliedConfig = true
+
         val palette = VolumeTintPalette.fromMaterialYou(context)
-        val bundledRawRes = when (preset.source) {
-            PresetSource.BUNDLED_LIQUID_BAR -> R.raw.minimal_vertical_liquid_bar
-            PresetSource.BUNDLED_SPEAKER -> R.raw.pulsing_speaker_icon
-            PresetSource.CUSTOM -> null
+        if (tintChanged) {
+            applyCardThemeColors(palette)
         }
 
-        if (bundledRawRes != null && view != null) {
+        val view = lottieView ?: return
+        val bundledRawRes = preset.bundledRawResId()
+
+        if (bundledRawRes != null) {
+            requestedPresetId = preset.id
+            loadJob?.cancel()
+            isCustomCompositionActive = false
             val previousEffectiveSource = effectivePreset.source
             effectivePreset = preset
-            LottieMaterialYouTinter.loadAndTint(
-                lottieView = view,
-                rawResId = bundledRawRes,
-                palette = palette,
-                initialProgress = currentProgress,
-            )
+
+            if (presetChanged) {
+                loadBundledPreset(view, bundledRawRes, useMaterialYouTint, palette)
+            } else if (tintChanged) {
+                toggleTintOnLoadedBundled(view, bundledRawRes, useMaterialYouTint, palette)
+            }
+
             if (previousEffectiveSource != preset.source) {
                 onEffectivePresetChanged()
             }
             return
         }
 
+        // Custom preset path: either load a new custom file, or handle a tint toggle on an active fallback.
+        if (!presetChanged) {
+            if (!isCustomCompositionActive) {
+                val fallbackRawRes = effectivePreset.bundledRawResId() ?: return
+                toggleTintOnLoadedBundled(view, fallbackRawRes, useMaterialYouTint, palette)
+            } else {
+                LottieMaterialYouTinter.detach(view)
+                LottieMaterialYouTinter.clearBundledCallbacks(view)
+            }
+            return
+        }
+
+        requestedPresetId = preset.id
+        loadJob?.cancel()
         loadJob = scope.launch {
             val loaded = lottieFileManager.loadComposition(preset)
             if (requestedPresetId != preset.id) return@launch
@@ -141,14 +171,17 @@ class VolumeHudOverlay(
             val targetView = lottieView ?: return@launch
 
             if (loaded.usedFallback) {
-                LottieMaterialYouTinter.loadAndTint(
-                    lottieView = targetView,
+                isCustomCompositionActive = false
+                loadBundledPreset(
+                    view = targetView,
                     rawResId = R.raw.minimal_vertical_liquid_bar,
+                    tintEnabled = this@VolumeHudOverlay.useMaterialYouTint,
                     palette = VolumeTintPalette.fromMaterialYou(context),
-                    initialProgress = currentProgress,
                 )
             } else {
+                isCustomCompositionActive = true
                 LottieMaterialYouTinter.detach(targetView)
+                LottieMaterialYouTinter.clearBundledCallbacks(targetView)
                 loaded.composition?.let { composition ->
                     targetView.setComposition(composition)
                     targetView.repeatCount = 0
@@ -164,15 +197,20 @@ class VolumeHudOverlay(
     }
 
     /**
-     * Re-applies dynamic Material You colors to the HUD card and loaded bundled preset.
-     * Call from Service.onConfigurationChanged() to react immediately to dark/light flips
-     * or wallpaper palette changes.
+     * Re-applies dynamic Material You colors on dark/light flips or wallpaper changes
+     * inside Service.onConfigurationChanged() only when dynamic tint is enabled and a
+     * bundled preset is active.
      */
     fun refreshTint() {
         val palette = VolumeTintPalette.fromMaterialYou(context)
         applyCardThemeColors(palette)
-        lottieView?.let { view ->
-            applyMaterialYouTint(view, effectivePreset, palette)
+        val rawResId = effectivePreset.bundledRawResId()
+        if (!isCustomCompositionActive &&
+            LottieMaterialYouTinter.shouldApplyDynamicTint(rawResId, useMaterialYouTint)
+        ) {
+            lottieView?.let { view ->
+                LottieMaterialYouTinter.applyTint(view, rawResId!!, palette)
+            }
         }
     }
 
@@ -249,20 +287,74 @@ class VolumeHudOverlay(
         volumeTextView = null
         layoutParams = null
         requestedPresetId = null
+        hasAppliedConfig = false
+        isCustomCompositionActive = false
         effectivePreset = LottiePreset.BUNDLED_LIQUID_BAR
     }
 
-    private fun applyMaterialYouTint(
+    private fun loadBundledPreset(
         view: LottieAnimationView,
-        preset: LottiePreset,
-        palette: VolumeTintPalette = VolumeTintPalette.fromMaterialYou(context)
+        rawResId: Int,
+        tintEnabled: Boolean,
+        palette: VolumeTintPalette
     ) {
-        val rawResId = when (preset.source) {
-            PresetSource.BUNDLED_LIQUID_BAR -> R.raw.minimal_vertical_liquid_bar
-            PresetSource.BUNDLED_SPEAKER -> R.raw.pulsing_speaker_icon
-            PresetSource.CUSTOM -> return
+        if (LottieMaterialYouTinter.shouldApplyDynamicTint(rawResId, tintEnabled)) {
+            LottieMaterialYouTinter.loadAndTint(
+                lottieView = view,
+                rawResId = rawResId,
+                palette = palette,
+                initialProgress = currentProgress,
+            )
+        } else {
+            LottieMaterialYouTinter.detach(view)
+            LottieMaterialYouTinter.clearBundledCallbacks(view)
+            view.setAnimation(rawResId)
+            view.repeatCount = 0
+            view.pauseAnimation()
+            view.progress = currentProgress
+            view.invalidate()
         }
-        LottieMaterialYouTinter.applyTint(view, rawResId, palette)
+    }
+
+    private fun toggleTintOnLoadedBundled(
+        view: LottieAnimationView,
+        rawResId: Int,
+        tintEnabled: Boolean,
+        palette: VolumeTintPalette
+    ) {
+        if (LottieMaterialYouTinter.shouldApplyDynamicTint(rawResId, tintEnabled)) {
+            if (view.composition != null) {
+                LottieMaterialYouTinter.applyTint(view, rawResId, palette)
+                view.pauseAnimation()
+                view.progress = currentProgress
+                view.invalidate()
+            } else {
+                LottieMaterialYouTinter.loadAndTint(
+                    lottieView = view,
+                    rawResId = rawResId,
+                    palette = palette,
+                    initialProgress = currentProgress,
+                )
+            }
+        } else {
+            // In lottie 6.6.2, GradientFillContent.addValueCallback(GRADIENT_COLOR, null)
+            // does not clear linearGradientCache/radialGradientCache, so reload the cached
+            // raw preset cleanly after clearing callbacks to restore original colors.
+            val savedProgress = currentProgress
+            LottieMaterialYouTinter.detach(view)
+            LottieMaterialYouTinter.clearBundledCallbacks(view)
+            view.setAnimation(rawResId)
+            view.repeatCount = 0
+            view.pauseAnimation()
+            view.progress = savedProgress
+            view.invalidate()
+        }
+    }
+
+    private fun LottiePreset.bundledRawResId(): Int? = when (source) {
+        PresetSource.BUNDLED_LIQUID_BAR -> R.raw.minimal_vertical_liquid_bar
+        PresetSource.BUNDLED_SPEAKER -> R.raw.pulsing_speaker_icon
+        PresetSource.CUSTOM -> null
     }
 
     private fun applyCardThemeColors(
@@ -270,18 +362,33 @@ class VolumeHudOverlay(
     ) {
         val container = rootView ?: return
         val density = layoutManager.density
+        val useDynamicCard = useMaterialYouTint && !isCustomCompositionActive
+        val fillColor = if (useDynamicCard) {
+            ColorUtils.setAlphaComponent(palette.trackFill, 232)
+        } else {
+            Color.argb(217, 22, 25, 37)
+        }
+        val strokeColor = if (useDynamicCard) {
+            ColorUtils.setAlphaComponent(palette.trackBorder, 96)
+        } else {
+            Color.argb(51, 255, 255, 255)
+        }
+        val labelColor = if (useDynamicCard) {
+            ColorUtils.setAlphaComponent(palette.ticks, 195)
+        } else {
+            Color.rgb(184, 192, 224)
+        }
+        val valueColor = if (useDynamicCard) palette.ticks else Color.WHITE
+
         val cardBackground = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 28f * density
-            setColor(ColorUtils.setAlphaComponent(palette.trackFill, 232))
-            setStroke(
-                (1f * density).roundToInt().coerceAtLeast(1),
-                ColorUtils.setAlphaComponent(palette.trackBorder, 96)
-            )
+            setColor(fillColor)
+            setStroke((1f * density).roundToInt().coerceAtLeast(1), strokeColor)
         }
         container.background = cardBackground
-        streamLabelView?.setTextColor(ColorUtils.setAlphaComponent(palette.ticks, 195))
-        volumeTextView?.setTextColor(palette.ticks)
+        streamLabelView?.setTextColor(labelColor)
+        volumeTextView?.setTextColor(valueColor)
     }
 
     private fun applyShape(shape: HudShape) {

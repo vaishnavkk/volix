@@ -129,6 +129,7 @@ data class OverlaySettings(
     val hapticsEnabled: Boolean = true,
     val autoStartOnBoot: Boolean = false,
     val hudTimeoutMs: Long = DEFAULT_HUD_TIMEOUT_MS,
+    val useMaterialYouTint: Boolean = true,
     val selectedPresetId: String = LottiePreset.ID_LIQUID_BAR,
     val customPresets: List<LottiePreset> = emptyList(),
     val portraitProfile: OrientationProfile = OrientationProfile.DEFAULT_PORTRAIT,

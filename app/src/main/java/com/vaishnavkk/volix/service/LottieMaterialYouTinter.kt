@@ -207,6 +207,37 @@ object LottieMaterialYouTinter {
     }
 
     /**
+     * Pure decision helper returning true only when dynamic tinting is enabled
+     * and [rawResId] matches one of the two bundled presets.
+     */
+    internal fun shouldApplyDynamicTint(
+        @RawRes rawResId: Int?,
+        enabled: Boolean,
+    ): Boolean = enabled && (
+        rawResId == R.raw.minimal_vertical_liquid_bar ||
+            rawResId == R.raw.pulsing_speaker_icon
+        )
+
+    /**
+     * Clears previously attached value callbacks for every bundled keypath so a reused
+     * [LottieAnimationView] keeps a custom user-imported animation's original colors intact.
+     */
+    fun clearBundledCallbacks(lottieView: LottieAnimationView) {
+        val nullGradientCallback: LottieValueCallback<Array<Int>>? = null
+        val nullColorCallback: LottieValueCallback<Int>? = null
+
+        LIQUID_BAR_GRADIENT_KEYPATHS.forEach { (layer, group, shape) ->
+            lottieView.addValueCallback(KeyPath(layer, group, shape), LottieProperty.GRADIENT_COLOR, nullGradientCallback)
+        }
+        (LIQUID_BAR_COLOR_KEYPATHS + SPEAKER_COLOR_KEYPATHS).forEach { (layer, group, shape) ->
+            lottieView.addValueCallback(KeyPath(layer, group, shape), LottieProperty.COLOR, nullColorCallback)
+        }
+        (LIQUID_BAR_STROKE_KEYPATHS + SPEAKER_STROKE_KEYPATHS).forEach { (layer, group, shape) ->
+            lottieView.addValueCallback(KeyPath(layer, group, shape), LottieProperty.STROKE_COLOR, nullColorCallback)
+        }
+    }
+
+    /**
      * Removes any registered composition listener for [lottieView].
      * Call from Service.onDestroy() alongside WindowManager.removeView().
      */
@@ -215,6 +246,35 @@ object LottieMaterialYouTinter {
             lottieView.removeLottieOnCompositionLoadedListener(previous)
         }
     }
+
+    internal val LIQUID_BAR_GRADIENT_KEYPATHS = listOf(
+        Triple("Liquid Fill", "FillBar", "LiquidGradient"),
+    )
+
+    internal val LIQUID_BAR_COLOR_KEYPATHS = listOf(
+        Triple("Liquid Crest", "Meniscus", "CrestFill"),
+        Triple("Rising Bubbles", "Bubble 1", "Fill1"),
+        Triple("Rising Bubbles", "Bubble 2", "Fill2"),
+        Triple("Rising Bubbles", "Bubble 3", "Fill3"),
+        Triple("Scale Ticks", "Ticks", "TickFill"),
+        Triple("Track Background", "Track", "BgFill"),
+    )
+
+    internal val LIQUID_BAR_STROKE_KEYPATHS = listOf(
+        Triple("Track Background", "Track", "Border"),
+    )
+
+    internal val SPEAKER_COLOR_KEYPATHS = listOf(
+        Triple("Speaker Body", "Cone", "Fill"),
+    )
+
+    internal val SPEAKER_STROKE_KEYPATHS = listOf(
+        Triple("Speaker Body", "Cone", "Outline"),
+        Triple("Mute Cross", "Cross", "CrossStroke"),
+        Triple("Wave 1 Inner", "Arc1", "Stroke1"),
+        Triple("Wave 2 Mid", "Arc2", "Stroke2"),
+        Triple("Wave 3 Outer", "Arc3", "Stroke3"),
+    )
 
     private fun tintLiquidBar(view: LottieAnimationView, p: VolumeTintPalette) {
         // 3-stop gradient matching "p": 3 inside minimal_vertical_liquid_bar.json
@@ -316,11 +376,24 @@ object LottieMaterialYouTinter {
     ): Int {
         val clamped = progress.coerceIn(0f, 1f)
         return if (clamped <= 0.25f) {
-            ColorUtils.blendARGB(mutedColor, activeColor, clamped / 0.25f)
+            blendArgb(mutedColor, activeColor, clamped / 0.25f)
         } else {
             val highMix = ((clamped - 0.25f) / 0.75f).coerceIn(0f, 1f)
-            ColorUtils.blendARGB(activeColor, peakColor, highMix)
+            blendArgb(activeColor, peakColor, highMix)
         }
+    }
+
+    @ColorInt
+    private fun blendArgb(@ColorInt color1: Int, @ColorInt color2: Int, ratio: Float): Int {
+        val t = ratio.coerceIn(0f, 1f)
+        if (t == 0f) return color1
+        if (t == 1f) return color2
+        val inv = 1f - t
+        val a = (((color1 ushr 24) and 0xFF) * inv + ((color2 ushr 24) and 0xFF) * t).toInt()
+        val r = (((color1 ushr 16) and 0xFF) * inv + ((color2 ushr 16) and 0xFF) * t).toInt()
+        val g = (((color1 ushr 8) and 0xFF) * inv + ((color2 ushr 8) and 0xFF) * t).toInt()
+        val b = ((color1 and 0xFF) * inv + (color2 and 0xFF) * t).toInt()
+        return (a shl 24) or (r shl 16) or (g shl 8) or b
     }
 
     private fun speakerTransitionCallback(

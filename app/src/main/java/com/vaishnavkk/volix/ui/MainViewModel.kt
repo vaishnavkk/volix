@@ -191,6 +191,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsRepository.setHudTimeoutMs(timeoutMs) }
     }
 
+    fun setUseMaterialYouTint(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setUseMaterialYouTint(enabled) }
+    }
+
     fun clearFeedbackMessage() {
         _uiState.update { it.copy(feedbackMessage = null) }
     }

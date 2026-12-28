@@ -178,7 +178,10 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
         serviceScope.launch {
             repo.settingsFlow.collect { settings ->
                 currentSettings = settings
-                hudOverlay.setPreset(settings.activePreset)
+                hudOverlay.applyPresetAndTint(
+                    preset = settings.activePreset,
+                    useMaterialYouTint = settings.useMaterialYouTint
+                )
                 applyActiveProfileLayout()
             }
         }
@@ -213,7 +216,10 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
         }
         val hudShape = activeHudShape(profile)
         hudOverlay.attach(layoutManager.computeHudRect(profile, hudShape), hudShape)
-        hudOverlay.setPreset(currentSettings.activePreset)
+        hudOverlay.applyPresetAndTint(
+            preset = currentSettings.activePreset,
+            useMaterialYouTint = currentSettings.useMaterialYouTint
+        )
         applyActiveProfileLayout()
     }
 

@@ -65,6 +65,10 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[Keys.HUD_TIMEOUT_MS] = clamped }
     }
 
+    suspend fun setUseMaterialYouTint(enabled: Boolean) {
+        dataStore.edit { it[Keys.USE_MATERIAL_YOU_TINT] = enabled }
+    }
+
     suspend fun setSelectedPresetId(presetId: String) {
         dataStore.edit { it[Keys.SELECTED_PRESET_ID] = presetId }
     }
@@ -123,6 +127,7 @@ class SettingsRepository(context: Context) {
                     OverlaySettings.MIN_HUD_TIMEOUT_MS,
                     OverlaySettings.MAX_HUD_TIMEOUT_MS
                 ),
+            useMaterialYouTint = this[Keys.USE_MATERIAL_YOU_TINT] ?: true,
             selectedPresetId = resolvedSelectedId,
             customPresets = customPresets,
             portraitProfile = readProfile(this, PortraitKeys, OrientationProfile.DEFAULT_PORTRAIT),
@@ -216,6 +221,7 @@ class SettingsRepository(context: Context) {
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
         val HUD_TIMEOUT_MS = longPreferencesKey("hud_timeout_ms")
+        val USE_MATERIAL_YOU_TINT = booleanPreferencesKey("use_material_you_tint")
         val SELECTED_PRESET_ID = stringPreferencesKey("selected_preset_id")
         val CUSTOM_PRESETS_JSON = stringPreferencesKey("custom_presets_json")
     }

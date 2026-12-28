@@ -28,16 +28,21 @@ fun rememberVolumeTintPalette(): VolumeTintPalette {
 
 /**
  * Returns [LottieDynamicProperties] matching [LottieMaterialYouTinter] for the two bundled
- * presets, or `null` for custom imported `.json`/`.lottie` files so original colors stay intact.
+ * presets when [enabled] is true, or `null` when disabled or for custom imported `.json`/`.lottie`
+ * files so original colors stay intact.
  */
 @Composable
 fun rememberVolumeLottieDynamicProperties(
     @RawRes rawResId: Int?,
+    enabled: Boolean = true,
     palette: VolumeTintPalette = rememberVolumeTintPalette(),
-): LottieDynamicProperties? = when (rawResId) {
-    R.raw.minimal_vertical_liquid_bar -> rememberLiquidBarDynamicProperties(palette)
-    R.raw.pulsing_speaker_icon -> rememberPulsingSpeakerDynamicProperties(palette)
-    else -> null
+): LottieDynamicProperties? {
+    if (!LottieMaterialYouTinter.shouldApplyDynamicTint(rawResId, enabled)) return null
+    return when (rawResId) {
+        R.raw.minimal_vertical_liquid_bar -> rememberLiquidBarDynamicProperties(palette)
+        R.raw.pulsing_speaker_icon -> rememberPulsingSpeakerDynamicProperties(palette)
+        else -> null
+    }
 }
 
 @Composable

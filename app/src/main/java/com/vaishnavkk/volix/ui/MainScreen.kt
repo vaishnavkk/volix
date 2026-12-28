@@ -58,6 +58,7 @@ fun MainScreen(
     onHapticsChange: (Boolean) -> Unit,
     onAutoStartOnBootChange: (Boolean) -> Unit,
     onHudTimeoutChange: (Long) -> Unit,
+    onUseMaterialYouTintChange: (Boolean) -> Unit,
     onConsumeFeedback: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -211,8 +212,11 @@ fun MainScreen(
                 LottiePreviewCard(
                     presetName = uiState.previewEffectivePreset.name,
                     rawResId = previewRawResId,
+                    isCustomSelected = previewRawResId == null,
                     composition = uiState.previewComposition,
                     hudShape = previewHudShape,
+                    useMaterialYouTint = uiState.settings.useMaterialYouTint,
+                    onUseMaterialYouTintChange = onUseMaterialYouTintChange,
                     progress = uiState.previewProgress,
                     onProgressChange = onPreviewProgressChange
                 )

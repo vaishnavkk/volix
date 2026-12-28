@@ -17,10 +17,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,8 +40,11 @@ import kotlin.math.roundToInt
 fun LottiePreviewCard(
     presetName: String,
     @RawRes rawResId: Int?,
+    isCustomSelected: Boolean,
     composition: LottieComposition?,
     hudShape: HudShape,
+    useMaterialYouTint: Boolean,
+    onUseMaterialYouTintChange: (Boolean) -> Unit,
     progress: Float,
     onProgressChange: (Float) -> Unit,
     modifier: Modifier = Modifier
@@ -46,12 +52,26 @@ fun LottiePreviewCard(
     val palette = rememberVolumeTintPalette()
     val dynamicProperties = rememberVolumeLottieDynamicProperties(
         rawResId = rawResId,
+        enabled = useMaterialYouTint,
         palette = palette,
     )
-    val hudCardColor = Color(palette.trackFill).copy(alpha = 0.91f)
-    val hudBorderColor = Color(palette.trackBorder).copy(alpha = 0.38f)
-    val hudLabelColor = Color(palette.ticks).copy(alpha = 0.76f)
-    val hudValueColor = Color(palette.ticks)
+    val useDynamicCard = dynamicProperties != null
+    val hudCardColor = if (useDynamicCard) {
+        Color(palette.trackFill).copy(alpha = 0.91f)
+    } else {
+        Color(0xD9161925)
+    }
+    val hudBorderColor = if (useDynamicCard) {
+        Color(palette.trackBorder).copy(alpha = 0.38f)
+    } else {
+        Color.White.copy(alpha = 0.20f)
+    }
+    val hudLabelColor = if (useDynamicCard) {
+        Color(palette.ticks).copy(alpha = 0.76f)
+    } else {
+        Color(0xFFB8C0E0)
+    }
+    val hudValueColor = if (useDynamicCard) Color(palette.ticks) else Color.White
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -99,125 +119,130 @@ fun LottiePreviewCard(
                     .padding(vertical = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
-                when (hudShape) {
-                    HudShape.HORIZONTAL_BAR -> {
-                        Row(
-                            modifier = Modifier
-                                .size(width = 246.dp, height = 88.dp)
-                                .clip(RoundedCornerShape(28.dp))
-                                .background(hudCardColor)
-                                .border(
-                                    width = 1.dp,
-                                    color = hudBorderColor,
-                                    shape = RoundedCornerShape(28.dp)
-                                )
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "MEDIA",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = hudLabelColor,
-                                fontWeight = FontWeight.Bold
-                            )
-                            BoxWithConstraints(
+                // Keying on tint-active state recreates the LottieDrawable when switching
+                // dynamicProperties from non-null -> null so GradientFillContent's shader
+                // cache in lottie-compose 6.6.2 resets to original preset colors immediately.
+                key(useDynamicCard) {
+                    when (hudShape) {
+                        HudShape.HORIZONTAL_BAR -> {
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxSize(),
-                                contentAlignment = Alignment.Center
+                                    .size(width = 246.dp, height = 88.dp)
+                                    .clip(RoundedCornerShape(28.dp))
+                                    .background(hudCardColor)
+                                    .border(
+                                        width = 1.dp,
+                                        color = hudBorderColor,
+                                        shape = RoundedCornerShape(28.dp)
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                Text(
+                                    text = "MEDIA",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = hudLabelColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    LottieAnimation(
+                                        composition = composition,
+                                        progress = { progress.coerceIn(0f, 1f) },
+                                        dynamicProperties = dynamicProperties,
+                                        modifier = Modifier
+                                            .requiredSize(width = maxHeight, height = maxWidth)
+                                            .graphicsLayer { rotationZ = 90f }
+                                    )
+                                }
+                                Text(
+                                    text = "${(progress * 100f).roundToInt()}%",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = hudValueColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        HudShape.VERTICAL_BAR -> {
+                            Column(
+                                modifier = Modifier
+                                    .size(width = 96.dp, height = 216.dp)
+                                    .clip(RoundedCornerShape(28.dp))
+                                    .background(hudCardColor)
+                                    .border(
+                                        width = 1.dp,
+                                        color = hudBorderColor,
+                                        shape = RoundedCornerShape(28.dp)
+                                    )
+                                    .padding(10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "MEDIA",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = hudLabelColor,
+                                    fontWeight = FontWeight.Bold
+                                )
                                 LottieAnimation(
                                     composition = composition,
                                     progress = { progress.coerceIn(0f, 1f) },
                                     dynamicProperties = dynamicProperties,
                                     modifier = Modifier
-                                        .requiredSize(width = maxHeight, height = maxWidth)
-                                        .graphicsLayer { rotationZ = 90f }
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                )
+                                Text(
+                                    text = "${(progress * 100f).roundToInt()}%",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = hudValueColor,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
-                            Text(
-                                text = "${(progress * 100f).roundToInt()}%",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = hudValueColor,
-                                fontWeight = FontWeight.Bold
-                            )
                         }
-                    }
 
-                    HudShape.VERTICAL_BAR -> {
-                        Column(
-                            modifier = Modifier
-                                .size(width = 96.dp, height = 216.dp)
-                                .clip(RoundedCornerShape(28.dp))
-                                .background(hudCardColor)
-                                .border(
-                                    width = 1.dp,
-                                    color = hudBorderColor,
-                                    shape = RoundedCornerShape(28.dp)
-                                )
-                                .padding(10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "MEDIA",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = hudLabelColor,
-                                fontWeight = FontWeight.Bold
-                            )
-                            LottieAnimation(
-                                composition = composition,
-                                progress = { progress.coerceIn(0f, 1f) },
-                                dynamicProperties = dynamicProperties,
+                        HudShape.SQUARE -> {
+                            Column(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
-                            )
-                            Text(
-                                text = "${(progress * 100f).roundToInt()}%",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = hudValueColor,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    HudShape.SQUARE -> {
-                        Column(
-                            modifier = Modifier
-                                .size(156.dp)
-                                .clip(RoundedCornerShape(28.dp))
-                                .background(hudCardColor)
-                                .border(
-                                    width = 1.dp,
-                                    color = hudBorderColor,
-                                    shape = RoundedCornerShape(28.dp)
+                                    .size(156.dp)
+                                    .clip(RoundedCornerShape(28.dp))
+                                    .background(hudCardColor)
+                                    .border(
+                                        width = 1.dp,
+                                        color = hudBorderColor,
+                                        shape = RoundedCornerShape(28.dp)
+                                    )
+                                    .padding(12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "MEDIA",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = hudLabelColor,
+                                    fontWeight = FontWeight.Bold
                                 )
-                                .padding(12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "MEDIA",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = hudLabelColor,
-                                fontWeight = FontWeight.Bold
-                            )
-                            LottieAnimation(
-                                composition = composition,
-                                progress = { progress.coerceIn(0f, 1f) },
-                                dynamicProperties = dynamicProperties,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
-                            )
-                            Text(
-                                text = "${(progress * 100f).roundToInt()}%",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = hudValueColor,
-                                fontWeight = FontWeight.Bold
-                            )
+                                LottieAnimation(
+                                    composition = composition,
+                                    progress = { progress.coerceIn(0f, 1f) },
+                                    dynamicProperties = dynamicProperties,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                )
+                                Text(
+                                    text = "${(progress * 100f).roundToInt()}%",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = hudValueColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
@@ -246,6 +271,44 @@ fun LottiePreviewCard(
                         modifier = Modifier.weight(1f)
                     ) { Text("100%") }
                 }
+            }
+
+            HorizontalDivider()
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                ) {
+                    Text(
+                        text = "Material You dynamic tint",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (isCustomSelected) {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                    Text(
+                        text = if (isCustomSelected) {
+                            "Applies to bundled presets only; custom files keep original colors"
+                        } else {
+                            "Match wallpaper colors (off uses original preset colors)"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = useMaterialYouTint,
+                    onCheckedChange = onUseMaterialYouTintChange,
+                    enabled = !isCustomSelected
+                )
             }
         }
     }
