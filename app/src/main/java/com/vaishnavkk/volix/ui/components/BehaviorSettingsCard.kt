@@ -57,7 +57,7 @@ fun BehaviorSettingsCard(
 
             SettingSwitchRow(
                 title = "Haptic feedback",
-                subtitle = "Subtle tick on each volume step change.",
+                subtitle = "Crisp pulse on each step and at 0% / 100%.",
                 checked = settings.hapticsEnabled,
                 onCheckedChange = onHapticsChange
             )
@@ -79,7 +79,7 @@ fun BehaviorSettingsCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "HUD Auto-Hide Delay",
+                        text = "Auto-Hide Delay",
                         style = MaterialTheme.typography.titleSmall
                     )
                     Text(

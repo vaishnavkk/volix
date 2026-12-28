@@ -47,7 +47,7 @@ object VolumeStepMapper {
                 }
             }
 
-            EdgeSide.TOP -> {
+            EdgeSide.TOP, EdgeSide.BOTTOM -> {
                 if (absX > slop && absX > absY) {
                     GestureLockResult.LOCKED
                 } else if (absY > slop && absY >= absX) {
@@ -63,8 +63,9 @@ object VolumeStepMapper {
      * Maps cumulative drag delta from gesture-lock point into a clamped progress (0f..1f)
      * and integer volume step within [minVolume]..[maxVolume].
      *
-     * - For LEFT / RIGHT edges: swiping UP (negative deltaY) increases volume.
-     * - For TOP edge: swiping RIGHT (positive deltaX) increases volume.
+     * When [increaseOnPositiveDelta] is null, uses default orientation conventions:
+     * - LEFT / RIGHT edges: swiping UP (negative deltaY) increases volume.
+     * - TOP / BOTTOM edges: swiping RIGHT (positive deltaX) increases volume.
      */
     fun mapDragToVolume(
         anchorProgress: Float,
@@ -74,17 +75,23 @@ object VolumeStepMapper {
         travelRangePx: Float,
         sensitivity: Float,
         minVolume: Int,
-        maxVolume: Int
+        maxVolume: Int,
+        increaseOnPositiveDelta: Boolean? = null
     ): MappedVolume {
         val safeMin = minVolume.coerceAtMost(maxVolume)
         val safeMax = maxVolume.coerceAtLeast(safeMin)
         val safeRange = travelRangePx.coerceAtLeast(1f)
         val safeSensitivity = sensitivity.coerceIn(0.1f, 5f)
 
-        val directionalDelta = when (edgeSide) {
-            EdgeSide.LEFT, EdgeSide.RIGHT -> -deltaY
-            EdgeSide.TOP -> deltaX
+        val rawAxisDelta = when (edgeSide) {
+            EdgeSide.LEFT, EdgeSide.RIGHT -> deltaY
+            EdgeSide.TOP, EdgeSide.BOTTOM -> deltaX
         }
+        val positiveIncreases = increaseOnPositiveDelta ?: when (edgeSide) {
+            EdgeSide.LEFT, EdgeSide.RIGHT -> false
+            EdgeSide.TOP, EdgeSide.BOTTOM -> true
+        }
+        val directionalDelta = if (positiveIncreases) rawAxisDelta else -rawAxisDelta
 
         val normalizedDelta = (directionalDelta * safeSensitivity) / safeRange
         val progress = (anchorProgress + normalizedDelta).coerceIn(0f, 1f)

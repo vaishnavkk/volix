@@ -1,12 +1,16 @@
 package com.vaishnavkk.volix.ui.components
 
 import androidx.annotation.RawRes
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,16 +23,23 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.airbnb.lottie.LottieComposition
@@ -43,10 +54,12 @@ fun LottiePreviewCard(
     isCustomSelected: Boolean,
     composition: LottieComposition?,
     hudShape: HudShape,
+    barRotationDegrees: Float = 0f,
     useMaterialYouTint: Boolean,
     onUseMaterialYouTintChange: (Boolean) -> Unit,
     progress: Float,
     onProgressChange: (Float) -> Unit,
+    onPreviewOnScreen: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = rememberVolumeTintPalette()
@@ -73,6 +86,27 @@ fun LottiePreviewCard(
     }
     val hudValueColor = if (useDynamicCard) Color(palette.ticks) else Color.White
 
+    val smoothProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "previewProgress"
+    )
+    val haptic = LocalHapticFeedback.current
+    var lastHapticBucket by remember { mutableIntStateOf((progress * 20f).roundToInt()) }
+
+    val handleSliderChange: (Float) -> Unit = { raw ->
+        val clamped = raw.coerceIn(0f, 1f)
+        val bucket = (clamped * 20f).roundToInt()
+        if (bucket != lastHapticBucket) {
+            lastHapticBucket = bucket
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+        onProgressChange(clamped)
+    }
+
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -90,14 +124,14 @@ fun LottiePreviewCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
-                        text = "Interactive HUD Preview",
+                        text = "Live Preview",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
                         text = if (hudShape == HudShape.HORIZONTAL_BAR) {
-                            "$presetName • Horizontal (90°)"
+                            "$presetName • Horizontal"
                         } else {
                             presetName
                         },
@@ -105,12 +139,25 @@ fun LottiePreviewCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Text(
-                    text = "${(progress * 100f).roundToInt()}%",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (onPreviewOnScreen != null) {
+                        OutlinedButton(
+                            onClick = onPreviewOnScreen,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Text("Test", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    Text(
+                        text = "${(smoothProgress * 100f).roundToInt()}%",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
 
             Box(
@@ -153,15 +200,15 @@ fun LottiePreviewCard(
                                 ) {
                                     LottieAnimation(
                                         composition = composition,
-                                        progress = { progress.coerceIn(0f, 1f) },
+                                        progress = { smoothProgress.coerceIn(0f, 1f) },
                                         dynamicProperties = dynamicProperties,
                                         modifier = Modifier
                                             .requiredSize(width = maxHeight, height = maxWidth)
-                                            .graphicsLayer { rotationZ = 90f }
+                                            .graphicsLayer { rotationZ = barRotationDegrees }
                                     )
                                 }
                                 Text(
-                                    text = "${(progress * 100f).roundToInt()}%",
+                                    text = "${(smoothProgress * 100f).roundToInt()}%",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = hudValueColor,
                                     fontWeight = FontWeight.Bold
@@ -192,14 +239,15 @@ fun LottiePreviewCard(
                                 )
                                 LottieAnimation(
                                     composition = composition,
-                                    progress = { progress.coerceIn(0f, 1f) },
+                                    progress = { smoothProgress.coerceIn(0f, 1f) },
                                     dynamicProperties = dynamicProperties,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .weight(1f)
+                                        .graphicsLayer { rotationZ = barRotationDegrees }
                                 )
                                 Text(
-                                    text = "${(progress * 100f).roundToInt()}%",
+                                    text = "${(smoothProgress * 100f).roundToInt()}%",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = hudValueColor,
                                     fontWeight = FontWeight.Bold
@@ -230,14 +278,14 @@ fun LottiePreviewCard(
                                 )
                                 LottieAnimation(
                                     composition = composition,
-                                    progress = { progress.coerceIn(0f, 1f) },
+                                    progress = { smoothProgress.coerceIn(0f, 1f) },
                                     dynamicProperties = dynamicProperties,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .weight(1f)
                                 )
                                 Text(
-                                    text = "${(progress * 100f).roundToInt()}%",
+                                    text = "${(smoothProgress * 100f).roundToInt()}%",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = hudValueColor,
                                     fontWeight = FontWeight.Bold
@@ -251,7 +299,7 @@ fun LottiePreviewCard(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Slider(
                     value = progress,
-                    onValueChange = onProgressChange,
+                    onValueChange = handleSliderChange,
                     valueRange = 0f..1f
                 )
                 Row(
@@ -259,15 +307,15 @@ fun LottiePreviewCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilledTonalButton(
-                        onClick = { onProgressChange(0f) },
+                        onClick = { handleSliderChange(0f) },
                         modifier = Modifier.weight(1f)
                     ) { Text("0%") }
                     FilledTonalButton(
-                        onClick = { onProgressChange(0.5f) },
+                        onClick = { handleSliderChange(0.5f) },
                         modifier = Modifier.weight(1f)
                     ) { Text("50%") }
                     FilledTonalButton(
-                        onClick = { onProgressChange(1f) },
+                        onClick = { handleSliderChange(1f) },
                         modifier = Modifier.weight(1f)
                     ) { Text("100%") }
                 }

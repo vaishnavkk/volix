@@ -3,7 +3,12 @@ package com.vaishnavkk.volix.data.model
 enum class EdgeSide(val label: String) {
     LEFT("Left"),
     RIGHT("Right"),
-    TOP("Top")
+    TOP("Top"),
+    BOTTOM("Bottom");
+
+    companion object {
+        val SELECTABLE: List<EdgeSide> = listOf(LEFT, RIGHT, TOP)
+    }
 }
 
 enum class HudPosition(val label: String) {

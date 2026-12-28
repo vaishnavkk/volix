@@ -24,6 +24,20 @@ class OrientationLayoutManager(
     val density: Float
         get() = context.resources.displayMetrics.density
 
+    fun currentDisplayRotation(): com.vaishnavkk.volix.service.logic.DisplayRotation {
+        val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager
+        val rawRotation = displayManager
+            ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+            ?.rotation
+            ?: android.view.Surface.ROTATION_0
+        return when (rawRotation) {
+            android.view.Surface.ROTATION_90 -> com.vaishnavkk.volix.service.logic.DisplayRotation.ROTATION_90
+            android.view.Surface.ROTATION_180 -> com.vaishnavkk.volix.service.logic.DisplayRotation.ROTATION_180
+            android.view.Surface.ROTATION_270 -> com.vaishnavkk.volix.service.logic.DisplayRotation.ROTATION_270
+            else -> com.vaishnavkk.volix.service.logic.DisplayRotation.ROTATION_0
+        }
+    }
+
     fun currentScreenBounds(): ScreenBounds {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val metrics = windowManager.currentWindowMetrics

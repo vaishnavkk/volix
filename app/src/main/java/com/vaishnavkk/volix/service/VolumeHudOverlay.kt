@@ -1,18 +1,23 @@
 package com.vaishnavkk.volix.service
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import com.airbnb.lottie.LottieAnimationView
+import com.airbnb.lottie.RenderMode
 import com.vaishnavkk.volix.R
 import com.vaishnavkk.volix.data.LottieFileManager
 import com.vaishnavkk.volix.data.model.LottiePreset
@@ -23,16 +28,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Lightweight floating volume HUD backed by [LottieAnimationView] (zero Compose runtime)
+ * Lightweight floating volume bar backed by [LottieAnimationView] (zero Compose runtime)
  * inside a non-touchable TYPE_APPLICATION_OVERLAY window.
  *
- * Adapts layout orientation and swaps [LottieAnimationView] dimensions when rotating
- * the vertical liquid bar 90° for Landscape horizontal (Top-edge) mode, keeps the pulsing
- * speaker upright, and supports live toggling of Material You tinting without restarting
- * the foreground service.
+ * Uses hardware-accelerated rendering, rapid pop-in with subtle spring motion,
+ * smooth progress chasing, and full 0° / +90° / -90° / 180° rotation for the liquid bar
+ * while keeping the pulsing speaker and custom animations upright.
  */
 class VolumeHudOverlay(
     private val context: Context,
@@ -58,12 +63,25 @@ class VolumeHudOverlay(
     var effectivePreset: LottiePreset = LottiePreset.BUNDLED_LIQUID_BAR
         private set
     private var currentShape: HudShape = HudShape.VERTICAL_BAR
+    private var barRotationDegrees: Float = 0f
 
     private var loadJob: Job? = null
     private var hideJob: Job? = null
+    private var progressAnimator: ValueAnimator? = null
     private var currentProgress = 0.5f
+    private var displayedProgress = 0.5f
+    private var lastDisplayedPercent = -1
+    private var lastDisplayedStreamLabel: String? = null
+    private var lastBoundaryPulseAtMs = 0L
 
-    fun attach(initialRect: OverlayRect, initialShape: HudShape) {
+    private val popInterpolator = OvershootInterpolator(1.35f)
+    private val smoothInterpolator = DecelerateInterpolator(1.8f)
+
+    fun attach(
+        initialRect: OverlayRect,
+        initialShape: HudShape,
+        initialBarRotationDegrees: Float = 0f
+    ) {
         if (isAttached) return
         val inflated = LayoutInflater.from(context)
             .inflate(R.layout.overlay_volume_hud, null) as LinearLayout
@@ -87,22 +105,27 @@ class VolumeHudOverlay(
         slot.addOnLayoutChangeListener(listener)
 
         lottieView?.apply {
+            setRenderMode(RenderMode.HARDWARE)
             repeatCount = 0
             pauseAnimation()
             progress = currentProgress
         }
 
         applyCardThemeColors()
-        applyShape(initialShape)
+        applyShape(initialShape, initialBarRotationDegrees)
         windowManager.addView(inflated, params)
         isAttached = true
     }
 
-    fun updateLayout(rect: OverlayRect, shape: HudShape) {
+    fun updateLayout(
+        rect: OverlayRect,
+        shape: HudShape,
+        barRotationDegrees: Float = 0f
+    ) {
         val view = rootView ?: return
         val params = layoutParams ?: return
         if (!isAttached) return
-        applyShape(shape)
+        applyShape(shape, barRotationDegrees)
         layoutManager.updateLayoutParams(params, rect)
         runCatching { windowManager.updateViewLayout(view, params) }
         lottieSlot?.post {
@@ -216,27 +239,62 @@ class VolumeHudOverlay(
 
     fun showScrubProgress(progress: Float, streamLabel: String) {
         val clamped = progress.coerceIn(0f, 1f)
+        val previousProgress = currentProgress
         currentProgress = clamped
         hideJob?.cancel()
 
         val view = rootView ?: return
-        streamLabelView?.text = streamLabel
-        volumeTextView?.text = context.getString(R.string.percent_format, (clamped * 100f).roundToInt())
-        lottieView?.apply {
-            pauseAnimation()
-            this.progress = clamped
+        if (streamLabel != lastDisplayedStreamLabel) {
+            streamLabelView?.text = streamLabel
+            lastDisplayedStreamLabel = streamLabel
+        }
+        val percent = (clamped * 100f).roundToInt()
+        if (percent != lastDisplayedPercent) {
+            volumeTextView?.text = context.getString(R.string.percent_format, percent)
+            lastDisplayedPercent = percent
         }
 
-        view.animate().cancel()
-        if (view.visibility != View.VISIBLE) {
+        val wasHidden = view.visibility != View.VISIBLE
+        if (wasHidden) {
+            progressAnimator?.cancel()
+            displayedProgress = clamped
+            lottieView?.apply {
+                pauseAnimation()
+                this.progress = clamped
+            }
+            if (view.width > 0 && view.height > 0) {
+                view.pivotX = view.width / 2f
+                view.pivotY = view.height / 2f
+            }
+            view.animate().cancel()
+            view.alpha = 1f
+            view.scaleX = 0.90f
+            view.scaleY = 0.90f
             view.visibility = View.VISIBLE
-            view.alpha = 0f
-        }
-        if (view.alpha < 1f) {
             view.animate()
-                .alpha(1f)
-                .setDuration(FADE_IN_DURATION_MS)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(POP_IN_DURATION_MS)
+                .setInterpolator(popInterpolator)
                 .start()
+        } else {
+            animateProgressTo(clamped)
+            if (view.alpha < 0.99f || view.scaleX < 0.99f) {
+                view.animate().cancel()
+                view.alpha = 1f
+                view.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(RESUME_SCALE_DURATION_MS)
+                    .setInterpolator(popInterpolator)
+                    .start()
+            } else if ((clamped == 0f || clamped == 1f) && previousProgress != clamped) {
+                val now = SystemClock.uptimeMillis()
+                if (now - lastBoundaryPulseAtMs > BOUNDARY_PULSE_COOLDOWN_MS) {
+                    lastBoundaryPulseAtMs = now
+                    pulseBoundary(view)
+                }
+            }
         }
     }
 
@@ -245,12 +303,21 @@ class VolumeHudOverlay(
         hideJob = scope.launch {
             delay(timeoutMs.coerceAtLeast(300L))
             val view = rootView ?: return@launch
+            if (view.width > 0 && view.height > 0) {
+                view.pivotX = view.width / 2f
+                view.pivotY = view.height / 2f
+            }
             view.animate().cancel()
             view.animate()
                 .alpha(0f)
+                .scaleX(0.92f)
+                .scaleY(0.92f)
                 .setDuration(FADE_OUT_DURATION_MS)
+                .setInterpolator(smoothInterpolator)
                 .withEndAction {
                     view.visibility = View.GONE
+                    view.scaleX = 1f
+                    view.scaleY = 1f
                 }
                 .start()
         }
@@ -261,6 +328,8 @@ class VolumeHudOverlay(
         hideJob = null
         loadJob?.cancel()
         loadJob = null
+        progressAnimator?.cancel()
+        progressAnimator = null
 
         val slot = lottieSlot
         val listener = slotLayoutChangeListener
@@ -289,7 +358,57 @@ class VolumeHudOverlay(
         requestedPresetId = null
         hasAppliedConfig = false
         isCustomCompositionActive = false
+        lastDisplayedPercent = -1
+        lastDisplayedStreamLabel = null
         effectivePreset = LottiePreset.BUNDLED_LIQUID_BAR
+    }
+
+    private fun animateProgressTo(target: Float) {
+        val view = lottieView ?: return
+        view.pauseAnimation()
+        if (abs(target - displayedProgress) < 0.002f) {
+            progressAnimator?.cancel()
+            displayedProgress = target
+            view.progress = target
+            return
+        }
+
+        progressAnimator?.cancel()
+        val start = displayedProgress
+        progressAnimator = ValueAnimator.ofFloat(start, target).apply {
+            duration = PROGRESS_CHASE_DURATION_MS
+            interpolator = smoothInterpolator
+            addUpdateListener { anim ->
+                val value = (anim.animatedValue as Float).coerceIn(0f, 1f)
+                displayedProgress = value
+                lottieView?.progress = value
+            }
+            start()
+        }
+    }
+
+    private fun pulseBoundary(view: View) {
+        if (view.width > 0 && view.height > 0) {
+            view.pivotX = view.width / 2f
+            view.pivotY = view.height / 2f
+        }
+        view.animate().cancel()
+        view.animate()
+            .scaleX(BOUNDARY_PULSE_SCALE)
+            .scaleY(BOUNDARY_PULSE_SCALE)
+            .setDuration(70L)
+            .setInterpolator(smoothInterpolator)
+            .withEndAction {
+                if (rootView === view) {
+                    view.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(110L)
+                        .setInterpolator(popInterpolator)
+                        .start()
+                }
+            }
+            .start()
     }
 
     private fun loadBundledPreset(
@@ -391,11 +510,13 @@ class VolumeHudOverlay(
         volumeTextView?.setTextColor(valueColor)
     }
 
-    private fun applyShape(shape: HudShape) {
+    private fun applyShape(shape: HudShape, rotationDegrees: Float) {
         val container = rootView ?: return
         val slot = lottieSlot ?: return
-        val changed = currentShape != shape
+        val shapeChanged = currentShape != shape
+        val rotationChanged = barRotationDegrees != rotationDegrees
         currentShape = shape
+        barRotationDegrees = rotationDegrees
 
         val density = layoutManager.density
         if (shape == HudShape.HORIZONTAL_BAR) {
@@ -427,48 +548,65 @@ class VolumeHudOverlay(
             }
         }
 
-        if (changed) {
+        if (shapeChanged || rotationChanged) {
             syncLottieChildDimensions(slot.width, slot.height)
         }
     }
 
     private fun syncLottieChildDimensions(slotWidthPx: Int, slotHeightPx: Int) {
         val view = lottieView ?: return
-        if (currentShape == HudShape.HORIZONTAL_BAR) {
-            view.rotation = 90f
-            if (slotWidthPx > 0 && slotHeightPx > 0) {
-                val lp = view.layoutParams as? FrameLayout.LayoutParams
-                    ?: FrameLayout.LayoutParams(slotHeightPx, slotWidthPx, Gravity.CENTER)
-                // Swap width/height so the 90°-rotated view matches the slot bounds with zero clipping.
-                if (lp.width != slotHeightPx || lp.height != slotWidthPx || lp.gravity != Gravity.CENTER) {
-                    lp.width = slotHeightPx
-                    lp.height = slotWidthPx
-                    lp.gravity = Gravity.CENTER
-                    view.layoutParams = lp
+        when (currentShape) {
+            HudShape.HORIZONTAL_BAR -> {
+                view.rotation = barRotationDegrees
+                if (slotWidthPx > 0 && slotHeightPx > 0) {
+                    val lp = view.layoutParams as? FrameLayout.LayoutParams
+                        ?: FrameLayout.LayoutParams(slotHeightPx, slotWidthPx, Gravity.CENTER)
+                    // Swap width/height so the ±90°-rotated view fills the slot with zero clipping.
+                    if (lp.width != slotHeightPx || lp.height != slotWidthPx || lp.gravity != Gravity.CENTER) {
+                        lp.width = slotHeightPx
+                        lp.height = slotWidthPx
+                        lp.gravity = Gravity.CENTER
+                        view.layoutParams = lp
+                    }
                 }
             }
-        } else {
-            view.rotation = 0f
-            val lp = view.layoutParams as? FrameLayout.LayoutParams
-                ?: FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    Gravity.CENTER
-                )
-            if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT ||
-                lp.height != ViewGroup.LayoutParams.MATCH_PARENT ||
-                lp.gravity != Gravity.CENTER
-            ) {
-                lp.width = ViewGroup.LayoutParams.MATCH_PARENT
-                lp.height = ViewGroup.LayoutParams.MATCH_PARENT
-                lp.gravity = Gravity.CENTER
-                view.layoutParams = lp
+
+            HudShape.VERTICAL_BAR -> {
+                view.rotation = barRotationDegrees
+                ensureFullMatchParent(view)
+            }
+
+            HudShape.SQUARE -> {
+                view.rotation = 0f
+                ensureFullMatchParent(view)
             }
         }
     }
 
+    private fun ensureFullMatchParent(view: View) {
+        val lp = view.layoutParams as? FrameLayout.LayoutParams
+            ?: FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER
+            )
+        if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT ||
+            lp.height != ViewGroup.LayoutParams.MATCH_PARENT ||
+            lp.gravity != Gravity.CENTER
+        ) {
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            lp.height = ViewGroup.LayoutParams.MATCH_PARENT
+            lp.gravity = Gravity.CENTER
+            view.layoutParams = lp
+        }
+    }
+
     private companion object {
-        const val FADE_IN_DURATION_MS = 120L
-        const val FADE_OUT_DURATION_MS = 220L
+        const val POP_IN_DURATION_MS = 90L
+        const val RESUME_SCALE_DURATION_MS = 80L
+        const val FADE_OUT_DURATION_MS = 180L
+        const val PROGRESS_CHASE_DURATION_MS = 48L
+        const val BOUNDARY_PULSE_SCALE = 1.055f
+        const val BOUNDARY_PULSE_COOLDOWN_MS = 140L
     }
 }

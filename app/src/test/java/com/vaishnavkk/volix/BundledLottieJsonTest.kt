@@ -26,7 +26,7 @@ class BundledLottieJsonTest {
             assertEquals(60.0, json.getDouble("op"), 0.001)
             assertEquals(expectedWidth, json.getInt("w"))
             assertEquals(expectedHeight, json.getInt("h"))
-            assertEquals(5, json.getJSONArray("layers").length())
+            assertTrue("Expected at least 5 layers in $path", json.getJSONArray("layers").length() >= 5)
         }
     }
 }

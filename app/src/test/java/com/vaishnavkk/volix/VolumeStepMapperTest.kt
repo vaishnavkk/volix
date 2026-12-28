@@ -125,4 +125,46 @@ class VolumeStepMapperTest {
         assertEquals(0.5f, progress, 0.0001f)
         assertEquals(3, VolumeStepMapper.progressToStep(progress, minVolume = 1, maxVolume = 5))
     }
+
+    @Test
+    fun bottomEdgeAndExplicitDirectionOverrideWorkCorrectly() {
+        assertEquals(
+            GestureLockResult.LOCKED,
+            VolumeStepMapper.shouldLockGesture(dx = -40f, dy = 10f, EdgeSide.BOTTOM, touchSlopPx = 20f)
+        )
+        assertEquals(
+            GestureLockResult.CANCELLED_WRONG_AXIS,
+            VolumeStepMapper.shouldLockGesture(dx = 10f, dy = -40f, EdgeSide.BOTTOM, touchSlopPx = 20f)
+        )
+
+        // ROTATION_90 (camera on left): swiping LEFT (-deltaX) increases volume when override is false.
+        val swipeLeftIncreases = VolumeStepMapper.mapDragToVolume(
+            anchorProgress = 0.5f,
+            deltaX = -100f,
+            deltaY = 0f,
+            edgeSide = EdgeSide.TOP,
+            travelRangePx = 400f,
+            sensitivity = 1.0f,
+            minVolume = 0,
+            maxVolume = 16,
+            increaseOnPositiveDelta = false
+        )
+        assertEquals(0.75f, swipeLeftIncreases.progress, 0.0001f)
+        assertEquals(12, swipeLeftIncreases.step)
+
+        // ROTATION_180: swiping DOWN (+deltaY) increases volume when override is true.
+        val swipeDownIncreases = VolumeStepMapper.mapDragToVolume(
+            anchorProgress = 0.5f,
+            deltaX = 0f,
+            deltaY = 100f,
+            edgeSide = EdgeSide.LEFT,
+            travelRangePx = 400f,
+            sensitivity = 1.0f,
+            minVolume = 0,
+            maxVolume = 16,
+            increaseOnPositiveDelta = true
+        )
+        assertEquals(0.75f, swipeDownIncreases.progress, 0.0001f)
+        assertEquals(12, swipeDownIncreases.step)
+    }
 }

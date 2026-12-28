@@ -126,7 +126,7 @@ class OrientationPositionCalculatorTest {
             )
         )
         assertEquals(
-            com.vaishnavkk.volix.service.logic.HudShape.VERTICAL_BAR,
+            com.vaishnavkk.volix.service.logic.HudShape.HORIZONTAL_BAR,
             OrientationPositionCalculator.resolveHudShape(
                 com.vaishnavkk.volix.data.model.PresetSource.BUNDLED_LIQUID_BAR,
                 isLandscape = false,
@@ -187,6 +187,109 @@ class OrientationPositionCalculatorTest {
         assertTrue("Horizontal bar should be wider than tall", horizontalBar.width > horizontalBar.height)
         assertEquals("Speaker should remain square", speaker.width, speaker.height)
         assertEquals(280, speaker.width)
+    }
+
+    @Test
+    fun resolvePhysicalEdgeLayoutTracksRightEdgeAndCentersInLandscape() {
+        val portrait = OrientationPositionCalculator.resolvePhysicalEdgeLayout(
+            userEdgeSide = EdgeSide.RIGHT,
+            userPositionPercent = 0.8f,
+            rotation = com.vaishnavkk.volix.service.logic.DisplayRotation.ROTATION_0
+        )
+        assertEquals(EdgeSide.RIGHT, portrait.edgeSide)
+        assertEquals(0.8f, portrait.positionPercent, 0.0001f)
+        assertEquals(0f, portrait.barRotationDegrees, 0.0001f)
+        assertEquals(false, portrait.increaseOnPositiveDelta)
+
+        // 90° clockwise (camera on right): physical RIGHT -> screen BOTTOM, centered, +90°
+        val clockwise = OrientationPositionCalculator.resolvePhysicalEdgeLayout(
+            userEdgeSide = EdgeSide.RIGHT,
+            userPositionPercent = 0.8f,
+            rotation = com.vaishnavkk.volix.service.logic.DisplayRotation.ROTATION_270
+        )
+        assertEquals(EdgeSide.BOTTOM, clockwise.edgeSide)
+        assertEquals(0.5f, clockwise.positionPercent, 0.0001f)
+        assertEquals(90f, clockwise.barRotationDegrees, 0.0001f)
+        assertEquals(true, clockwise.increaseOnPositiveDelta)
+        assertEquals(true, clockwise.isLandscape)
+
+        // 90° counter-clockwise (camera on left): physical RIGHT -> screen TOP, centered, -90°
+        val counterClockwise = OrientationPositionCalculator.resolvePhysicalEdgeLayout(
+            userEdgeSide = EdgeSide.RIGHT,
+            userPositionPercent = 0.2f,
+            rotation = com.vaishnavkk.volix.service.logic.DisplayRotation.ROTATION_90
+        )
+        assertEquals(EdgeSide.TOP, counterClockwise.edgeSide)
+        assertEquals(0.5f, counterClockwise.positionPercent, 0.0001f)
+        assertEquals(-90f, counterClockwise.barRotationDegrees, 0.0001f)
+        assertEquals(false, counterClockwise.increaseOnPositiveDelta)
+        assertEquals(true, counterClockwise.isLandscape)
+
+        // 180° upside-down portrait: physical RIGHT -> screen LEFT, mirrored position, 180°
+        val upsideDown = OrientationPositionCalculator.resolvePhysicalEdgeLayout(
+            userEdgeSide = EdgeSide.RIGHT,
+            userPositionPercent = 0.25f,
+            rotation = com.vaishnavkk.volix.service.logic.DisplayRotation.ROTATION_180
+        )
+        assertEquals(EdgeSide.LEFT, upsideDown.edgeSide)
+        assertEquals(0.75f, upsideDown.positionPercent, 0.0001f)
+        assertEquals(180f, upsideDown.barRotationDegrees, 0.0001f)
+        assertEquals(true, upsideDown.increaseOnPositiveDelta)
+    }
+
+    @Test
+    fun resolveHudShapeForRotationOnlyFlipsLiquidBarOn90DegreeTurns() {
+        assertEquals(
+            com.vaishnavkk.volix.service.logic.HudShape.HORIZONTAL_BAR,
+            OrientationPositionCalculator.resolveHudShapeForRotation(
+                com.vaishnavkk.volix.data.model.PresetSource.BUNDLED_LIQUID_BAR,
+                90f
+            )
+        )
+        assertEquals(
+            com.vaishnavkk.volix.service.logic.HudShape.HORIZONTAL_BAR,
+            OrientationPositionCalculator.resolveHudShapeForRotation(
+                com.vaishnavkk.volix.data.model.PresetSource.BUNDLED_LIQUID_BAR,
+                -90f
+            )
+        )
+        assertEquals(
+            com.vaishnavkk.volix.service.logic.HudShape.VERTICAL_BAR,
+            OrientationPositionCalculator.resolveHudShapeForRotation(
+                com.vaishnavkk.volix.data.model.PresetSource.BUNDLED_LIQUID_BAR,
+                180f
+            )
+        )
+        assertEquals(
+            com.vaishnavkk.volix.service.logic.HudShape.SQUARE,
+            OrientationPositionCalculator.resolveHudShapeForRotation(
+                com.vaishnavkk.volix.data.model.PresetSource.BUNDLED_SPEAKER,
+                90f
+            )
+        )
+    }
+
+    @Test
+    fun bottomEdgeHandleSitsInsideBottomInsetAndCentersHorizontally() {
+        val landscape = ScreenBounds(
+            widthPx = 2400,
+            heightPx = 1080,
+            insetTopPx = 40,
+            insetBottomPx = 60,
+            insetLeftPx = 80,
+            insetRightPx = 80
+        )
+        val profile = OrientationProfile(
+            edgeSide = EdgeSide.BOTTOM,
+            positionPercent = 0.5f,
+            handleLengthDp = 160, // 320px
+            handleThicknessDp = 20 // 40px
+        )
+        val rect = OrientationPositionCalculator.calculateHandleRect(landscape, density = 2f, profile)
+        assertEquals(320, rect.width)
+        assertEquals(40, rect.height)
+        assertEquals(1080 - 60 - 40, rect.y)
+        assertEquals(80 + (2240 - 320) / 2, rect.x)
     }
 
     @Test

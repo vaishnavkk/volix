@@ -15,7 +15,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -33,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import com.vaishnavkk.volix.BuildConfig
 import com.vaishnavkk.volix.data.model.LottiePreset
 import com.vaishnavkk.volix.data.model.OrientationProfile
+import com.vaishnavkk.volix.data.model.PresetSource
+import com.vaishnavkk.volix.service.logic.OrientationPositionCalculator
 import com.vaishnavkk.volix.ui.components.BehaviorSettingsCard
 import com.vaishnavkk.volix.ui.components.LottiePreviewCard
 import com.vaishnavkk.volix.ui.components.OrientationProfileCard
@@ -51,9 +52,7 @@ fun MainScreen(
     onSelectPreset: (String) -> Unit,
     onDeletePreset: (LottiePreset) -> Unit,
     onImportLottieClick: () -> Unit,
-    onSelectTab: (OrientationTab) -> Unit,
-    onUpdatePortraitProfile: ((OrientationProfile) -> OrientationProfile) -> Unit,
-    onUpdateLandscapeProfile: ((OrientationProfile) -> OrientationProfile) -> Unit,
+    onUpdateProfile: ((OrientationProfile) -> OrientationProfile) -> Unit,
     onAutoDetectStreamChange: (Boolean) -> Unit,
     onHapticsChange: (Boolean) -> Unit,
     onAutoStartOnBootChange: (Boolean) -> Unit,
@@ -72,7 +71,7 @@ fun MainScreen(
     val statusText = when {
         !uiState.hasOverlayPermission -> "Needs Permission"
         uiState.isServiceRunning -> "Active"
-        else -> "Paused"
+        else -> "Off"
     }
 
     Scaffold(
@@ -140,72 +139,62 @@ fun MainScreen(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
+                        containerColor = if (uiState.isServiceRunning) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        }
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = "Edge Gesture Service",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                                Text(
-                                    text = if (uiState.isServiceRunning) {
-                                        "Swipe your screen edge to control volume smoothly."
-                                    } else {
-                                        "Turn on to replace broken hardware volume buttons."
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                                )
+                        Text(
+                            text = if (uiState.isServiceRunning) "On" else "Off",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (uiState.isServiceRunning) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
                             }
-                            Switch(
-                                checked = uiState.isServiceRunning,
-                                onCheckedChange = onToggleService,
-                                enabled = uiState.hasOverlayPermission
-                            )
-                        }
-                        if (uiState.hasOverlayPermission) {
-                            OutlinedButton(
-                                onClick = onPreviewLiveHud,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Preview Live Overlay HUD")
-                            }
-                        }
+                        )
+                        Switch(
+                            checked = uiState.isServiceRunning,
+                            onCheckedChange = onToggleService,
+                            enabled = uiState.hasOverlayPermission
+                        )
                     }
                 }
             }
 
-            val previewIsLandscape = uiState.selectedTab == OrientationTab.LANDSCAPE
-            val previewProfile = if (previewIsLandscape) {
-                uiState.settings.landscapeProfile
-            } else {
-                uiState.settings.portraitProfile
-            }
-            val previewHudShape = com.vaishnavkk.volix.service.logic.OrientationPositionCalculator.resolveHudShape(
+            val profile = uiState.settings.portraitProfile
+            val previewHudShape = OrientationPositionCalculator.resolveHudShape(
                 presetSource = uiState.previewEffectivePreset.source,
-                isLandscape = previewIsLandscape,
-                edgeSide = previewProfile.edgeSide
+                isLandscape = false,
+                edgeSide = profile.edgeSide
             )
+            val previewRotation = if (
+                uiState.previewEffectivePreset.source == PresetSource.BUNDLED_LIQUID_BAR &&
+                profile.edgeSide == com.vaishnavkk.volix.data.model.EdgeSide.TOP
+            ) {
+                90f
+            } else {
+                0f
+            }
 
             val previewRawResId = when (uiState.previewEffectivePreset.source) {
-                com.vaishnavkk.volix.data.model.PresetSource.BUNDLED_LIQUID_BAR ->
+                PresetSource.BUNDLED_LIQUID_BAR ->
                     com.vaishnavkk.volix.R.raw.minimal_vertical_liquid_bar
-                com.vaishnavkk.volix.data.model.PresetSource.BUNDLED_SPEAKER ->
+                PresetSource.BUNDLED_SPEAKER ->
                     com.vaishnavkk.volix.R.raw.pulsing_speaker_icon
-                com.vaishnavkk.volix.data.model.PresetSource.CUSTOM -> null
+                PresetSource.CUSTOM -> null
             }
 
             item {
@@ -215,10 +204,12 @@ fun MainScreen(
                     isCustomSelected = previewRawResId == null,
                     composition = uiState.previewComposition,
                     hudShape = previewHudShape,
+                    barRotationDegrees = previewRotation,
                     useMaterialYouTint = uiState.settings.useMaterialYouTint,
                     onUseMaterialYouTintChange = onUseMaterialYouTintChange,
                     progress = uiState.previewProgress,
-                    onProgressChange = onPreviewProgressChange
+                    onProgressChange = onPreviewProgressChange,
+                    onPreviewOnScreen = if (uiState.hasOverlayPermission) onPreviewLiveHud else null
                 )
             }
 
@@ -235,18 +226,9 @@ fun MainScreen(
 
             item {
                 OrientationProfileCard(
-                    selectedTab = uiState.selectedTab,
-                    portraitProfile = uiState.settings.portraitProfile,
-                    landscapeProfile = uiState.settings.landscapeProfile,
+                    profile = profile,
                     hudShape = previewHudShape,
-                    onSelectTab = onSelectTab,
-                    onUpdateProfile = { transform ->
-                        if (uiState.selectedTab == OrientationTab.LANDSCAPE) {
-                            onUpdateLandscapeProfile(transform)
-                        } else {
-                            onUpdatePortraitProfile(transform)
-                        }
-                    }
+                    onUpdateProfile = onUpdateProfile
                 )
             }
 

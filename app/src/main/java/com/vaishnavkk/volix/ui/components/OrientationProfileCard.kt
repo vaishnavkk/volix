@@ -18,14 +18,9 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -33,23 +28,17 @@ import androidx.compose.ui.unit.dp
 import com.vaishnavkk.volix.data.model.EdgeSide
 import com.vaishnavkk.volix.data.model.HudPosition
 import com.vaishnavkk.volix.data.model.OrientationProfile
-import com.vaishnavkk.volix.ui.OrientationTab
+import com.vaishnavkk.volix.service.logic.HudShape
 import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
 fun OrientationProfileCard(
-    selectedTab: OrientationTab,
-    portraitProfile: OrientationProfile,
-    landscapeProfile: OrientationProfile,
-    hudShape: com.vaishnavkk.volix.service.logic.HudShape,
-    onSelectTab: (OrientationTab) -> Unit,
+    profile: OrientationProfile,
+    hudShape: HudShape,
     onUpdateProfile: ((OrientationProfile) -> OrientationProfile) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isLandscape = selectedTab == OrientationTab.LANDSCAPE
-    val profile = if (isLandscape) landscapeProfile else portraitProfile
-
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -62,54 +51,19 @@ fun OrientationProfileCard(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                text = "Orientation Profiles",
-                style = MaterialTheme.typography.titleMedium
-            )
-
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                OrientationTab.entries.forEachIndexed { index, tab ->
-                    SegmentedButton(
-                        selected = selectedTab == tab,
-                        onClick = { onSelectTab(tab) },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = OrientationTab.entries.size
-                        ),
-                        label = { Text("${tab.label} Settings") }
-                    )
-                }
-            }
-
-            MiniPhonePreview(profile = profile, isLandscape = isLandscape, hudShape = hudShape)
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isLandscape) "Enable in Landscape" else "Enable in Portrait",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(
-                        text = if (isLandscape) {
-                            "Turn off to avoid accidental swipes in fullscreen games/videos."
-                        } else {
-                            "Keep the edge swipe handle active in portrait mode."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = profile.enabled,
-                    onCheckedChange = { enabled ->
-                        onUpdateProfile { it.copy(enabled = enabled) }
-                    }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Edge & Overlay",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = "Rotates automatically with your phone and centers in landscape.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
+            MiniPhonePreview(profile = profile, hudShape = hudShape)
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -122,7 +76,7 @@ fun OrientationProfileCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EdgeSide.entries.forEach { side ->
+                    EdgeSide.SELECTABLE.forEach { side ->
                         FilterChip(
                             selected = profile.edgeSide == side,
                             onClick = { onUpdateProfile { it.copy(edgeSide = side) } },
@@ -173,7 +127,7 @@ fun OrientationProfileCard(
             )
 
             LabeledSlider(
-                label = "HUD Size",
+                label = "Volume Bar Size",
                 valueText = "${profile.hudSizeDp} dp",
                 value = profile.hudSizeDp.toFloat(),
                 valueRange = OrientationProfile.MIN_HUD_SIZE_DP.toFloat()..OrientationProfile.MAX_HUD_SIZE_DP.toFloat(),
@@ -219,7 +173,7 @@ fun OrientationProfileCard(
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "HUD Screen Position",
+                    text = "Bar Position",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

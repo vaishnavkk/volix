@@ -19,17 +19,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class OrientationTab(val label: String) {
-    PORTRAIT("Portrait"),
-    LANDSCAPE("Landscape")
-}
-
 data class MainUiState(
     val settings: OverlaySettings = OverlaySettings(),
     val isServiceRunning: Boolean = false,
     val hasOverlayPermission: Boolean = false,
     val hasNotificationPermission: Boolean = true,
-    val selectedTab: OrientationTab = OrientationTab.PORTRAIT,
     val previewProgress: Float = 0.65f,
     val previewComposition: LottieComposition? = null,
     val previewEffectivePreset: LottiePreset = LottiePreset.BUNDLED_LIQUID_BAR,
@@ -110,10 +104,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         OverlayForegroundService.previewHud(app)
     }
 
-    fun setSelectedTab(tab: OrientationTab) {
-        _uiState.update { it.copy(selectedTab = tab) }
-    }
-
     fun setPreviewProgress(progress: Float) {
         _uiState.update { it.copy(previewProgress = progress.coerceIn(0f, 1f)) }
     }
@@ -161,17 +151,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updatePortraitProfile(transform: (OrientationProfile) -> OrientationProfile) {
+    fun updateProfile(transform: (OrientationProfile) -> OrientationProfile) {
         val updated = transform(_uiState.value.settings.portraitProfile).sanitized()
         viewModelScope.launch {
             settingsRepository.updatePortraitProfile(updated)
-        }
-    }
-
-    fun updateLandscapeProfile(transform: (OrientationProfile) -> OrientationProfile) {
-        val updated = transform(_uiState.value.settings.landscapeProfile).sanitized()
-        viewModelScope.launch {
-            settingsRepository.updateLandscapeProfile(updated)
         }
     }
 

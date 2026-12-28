@@ -61,7 +61,7 @@ fun PermissionBannerCard(
                         )
                     }
                     Text(
-                        text = "Allow Volix to display over other apps so the screen-edge swipe handle and animated volume HUD work everywhere.",
+                        text = "Allow Volix to display over other apps so the screen-edge swipe handle and animated volume bar work everywhere.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onErrorContainer
                     )

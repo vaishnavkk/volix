@@ -20,13 +20,12 @@ import com.vaishnavkk.volix.service.logic.OrientationPositionCalculator
 import com.vaishnavkk.volix.service.logic.ScreenBounds
 
 /**
- * Miniature phone mockup visualizing the exact edge trigger handle and HUD
- * placement for the currently edited Portrait or Landscape profile.
+ * Miniature phone mockup visualizing the edge trigger handle and floating volume bar
+ * placement; automatically rotates with the phone in landscape.
  */
 @Composable
 fun MiniPhonePreview(
     profile: OrientationProfile,
-    isLandscape: Boolean,
     hudShape: com.vaishnavkk.volix.service.logic.HudShape,
     modifier: Modifier = Modifier
 ) {
@@ -37,15 +36,15 @@ fun MiniPhonePreview(
         alpha = if (profile.enabled) profile.handleOpacity.coerceIn(0.18f, 1f) else 0.1f
     )
 
-    val virtualWidth = if (isLandscape) 820 else 390
-    val virtualHeight = if (isLandscape) 390 else 820
-    val boxWidth = if (isLandscape) 192.dp else 98.dp
-    val boxHeight = if (isLandscape) 98.dp else 182.dp
+    val virtualWidth = 390
+    val virtualHeight = 820
+    val boxWidth = 98.dp
+    val boxHeight = 182.dp
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(if (isLandscape) 114.dp else 196.dp),
+            .height(196.dp),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.size(width = boxWidth, height = boxHeight)) {

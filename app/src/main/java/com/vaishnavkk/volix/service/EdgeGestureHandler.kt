@@ -9,8 +9,8 @@ import com.vaishnavkk.volix.service.logic.GestureLockResult
 import com.vaishnavkk.volix.service.logic.VolumeStepMapper
 
 /**
- * Handles touch events on the slim edge overlay trigger with axis locking
- * to avoid conflicts with system Back or app horizontal/vertical scrolling.
+ * Handles touch events on the slim edge overlay trigger with responsive axis locking
+ * and rotation-aware swipe direction mapping.
  */
 class EdgeGestureHandler(
     context: Context,
@@ -32,10 +32,13 @@ class EdgeGestureHandler(
         val initialProgress: Float
     )
 
-    private val touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    // Slightly tighter lock threshold than default touchSlop for rapid, crisp activation
+    // while still requiring primary-axis dominance so Back gestures are never swallowed.
+    private val touchSlopPx = (ViewConfiguration.get(context).scaledTouchSlop * 0.65f).coerceAtLeast(6f)
     private val travelRangePx = BASE_TRAVEL_RANGE_DP * context.resources.displayMetrics.density
 
     var edgeSide: EdgeSide = EdgeSide.RIGHT
+    var increaseOnPositiveDelta: Boolean = false
     var sensitivity: Float = 1.0f
 
     private var downRawX = 0f
@@ -72,7 +75,21 @@ class EdgeGestureHandler(
                     if (lockState == GestureLockResult.LOCKED) {
                         lockRawX = event.rawX
                         lockRawY = event.rawY
-                        activeSnapshot = listener.onGestureStart()
+                        val snapshot = listener.onGestureStart()
+                        activeSnapshot = snapshot
+                        // Immediately apply the initial drag delta on the very same event frame.
+                        val mapped = VolumeStepMapper.mapDragToVolume(
+                            anchorProgress = snapshot.initialProgress,
+                            deltaX = 0f,
+                            deltaY = 0f,
+                            edgeSide = edgeSide,
+                            travelRangePx = travelRangePx,
+                            sensitivity = sensitivity,
+                            minVolume = snapshot.minStep,
+                            maxVolume = snapshot.maxStep,
+                            increaseOnPositiveDelta = increaseOnPositiveDelta
+                        )
+                        listener.onVolumeScrub(snapshot, mapped.progress, mapped.step)
                     }
                     return lockState != GestureLockResult.CANCELLED_WRONG_AXIS
                 }
@@ -86,7 +103,8 @@ class EdgeGestureHandler(
                     travelRangePx = travelRangePx,
                     sensitivity = sensitivity,
                     minVolume = snapshot.minStep,
-                    maxVolume = snapshot.maxStep
+                    maxVolume = snapshot.maxStep,
+                    increaseOnPositiveDelta = increaseOnPositiveDelta
                 )
                 listener.onVolumeScrub(snapshot, mapped.progress, mapped.step)
                 return true
@@ -122,6 +140,6 @@ class EdgeGestureHandler(
     }
 
     private companion object {
-        const val BASE_TRAVEL_RANGE_DP = 240f
+        const val BASE_TRAVEL_RANGE_DP = 210f
     }
 }
