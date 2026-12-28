@@ -293,6 +293,36 @@ class OrientationPositionCalculatorTest {
     }
 
     @Test
+    fun hudScaleScalesContainerProportionallyWithoutChangingHandleRect() {
+        val portrait = ScreenBounds(widthPx = 1080, heightPx = 2400)
+        val profile = OrientationProfile(handleLengthDp = 140, hudSizeDp = 140)
+        val density = 2f
+
+        val handleAtDefault = OrientationPositionCalculator.calculateHandleRect(portrait, density, profile)
+        val standardHud = OrientationPositionCalculator.calculateHudRect(
+            portrait, density, profile, com.vaishnavkk.volix.service.logic.HudShape.VERTICAL_BAR, hudScale = 1.0f
+        )
+        val compactHud = OrientationPositionCalculator.calculateHudRect(
+            portrait, density, profile, com.vaishnavkk.volix.service.logic.HudShape.VERTICAL_BAR, hudScale = 0.6f
+        )
+        val minHud = OrientationPositionCalculator.calculateHudRect(
+            portrait, density, profile, com.vaishnavkk.volix.service.logic.HudShape.VERTICAL_BAR, hudScale = 0.5f
+        )
+        val largeHud = OrientationPositionCalculator.calculateHudRect(
+            portrait, density, profile, com.vaishnavkk.volix.service.logic.HudShape.VERTICAL_BAR, hudScale = 1.2f
+        )
+
+        assertEquals(280, handleAtDefault.height)
+        assertEquals(standardHud.width * 0.6, compactHud.width.toDouble(), 1.0)
+        assertEquals(standardHud.height * 0.6, compactHud.height.toDouble(), 1.0)
+        assertEquals(standardHud.width * 0.5, minHud.width.toDouble(), 1.0)
+        assertEquals(standardHud.height * 0.5, minHud.height.toDouble(), 1.0)
+        assertEquals(standardHud.width * 1.2, largeHud.width.toDouble(), 1.0)
+        assertEquals(standardHud.height * 1.2, largeHud.height.toDouble(), 1.0)
+        assertEquals(1.0f, com.vaishnavkk.volix.data.model.OverlaySettings().hudScale, 0.0001f)
+    }
+
+    @Test
     fun staleRemovedPresetIdFallsBackToLiquidBar() {
         val settings = com.vaishnavkk.volix.data.model.OverlaySettings(
             selectedPresetId = "bundled_equalizer_bar"

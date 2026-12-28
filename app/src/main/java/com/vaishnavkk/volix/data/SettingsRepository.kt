@@ -65,6 +65,14 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[Keys.HUD_TIMEOUT_MS] = clamped }
     }
 
+    suspend fun setHudScale(scale: Float) {
+        val clamped = scale.coerceIn(
+            OverlaySettings.MIN_HUD_SCALE,
+            OverlaySettings.MAX_HUD_SCALE
+        )
+        dataStore.edit { it[Keys.HUD_SCALE] = clamped }
+    }
+
     suspend fun setUseMaterialYouTint(enabled: Boolean) {
         dataStore.edit { it[Keys.USE_MATERIAL_YOU_TINT] = enabled }
     }
@@ -126,6 +134,11 @@ class SettingsRepository(context: Context) {
                 .coerceIn(
                     OverlaySettings.MIN_HUD_TIMEOUT_MS,
                     OverlaySettings.MAX_HUD_TIMEOUT_MS
+                ),
+            hudScale = (this[Keys.HUD_SCALE] ?: OverlaySettings.DEFAULT_HUD_SCALE)
+                .coerceIn(
+                    OverlaySettings.MIN_HUD_SCALE,
+                    OverlaySettings.MAX_HUD_SCALE
                 ),
             useMaterialYouTint = this[Keys.USE_MATERIAL_YOU_TINT] ?: true,
             selectedPresetId = resolvedSelectedId,
@@ -221,6 +234,7 @@ class SettingsRepository(context: Context) {
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
         val HUD_TIMEOUT_MS = longPreferencesKey("hud_timeout_ms")
+        val HUD_SCALE = floatPreferencesKey("hud_scale")
         val USE_MATERIAL_YOU_TINT = booleanPreferencesKey("use_material_you_tint")
         val SELECTED_PRESET_ID = stringPreferencesKey("selected_preset_id")
         val CUSTOM_PRESETS_JSON = stringPreferencesKey("custom_presets_json")

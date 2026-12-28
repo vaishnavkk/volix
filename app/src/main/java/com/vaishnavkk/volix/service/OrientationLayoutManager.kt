@@ -85,13 +85,15 @@ class OrientationLayoutManager(
 
     fun computeHudRect(
         profile: OrientationProfile,
-        hudShape: com.vaishnavkk.volix.service.logic.HudShape = com.vaishnavkk.volix.service.logic.HudShape.SQUARE
+        hudShape: com.vaishnavkk.volix.service.logic.HudShape = com.vaishnavkk.volix.service.logic.HudShape.SQUARE,
+        hudScale: Float = 1.0f
     ): OverlayRect =
         OrientationPositionCalculator.calculateHudRect(
             bounds = currentScreenBounds(),
             density = density,
             profile = profile,
-            hudShape = hudShape
+            hudShape = hudShape,
+            hudScale = hudScale
         )
 
     fun updateLayoutParams(params: WindowManager.LayoutParams, rect: OverlayRect) {

@@ -27,6 +27,7 @@ import com.vaishnavkk.volix.service.logic.ScreenBounds
 fun MiniPhonePreview(
     profile: OrientationProfile,
     hudShape: com.vaishnavkk.volix.service.logic.HudShape,
+    hudScale: Float = 1.0f,
     modifier: Modifier = Modifier
 ) {
     val frameColor = MaterialTheme.colorScheme.outline
@@ -65,12 +66,18 @@ fun MiniPhonePreview(
             )
 
             val bounds = ScreenBounds(widthPx = virtualWidth, heightPx = virtualHeight)
-            val hud = OrientationPositionCalculator.calculateHudRect(bounds, 1f, profile, hudShape)
+            val hud = OrientationPositionCalculator.calculateHudRect(
+                bounds = bounds,
+                density = 1f,
+                profile = profile,
+                hudShape = hudShape,
+                hudScale = hudScale
+            )
             drawRoundRect(
                 color = hudColor,
                 topLeft = Offset(hud.x * scaleX, hud.y * scaleY),
                 size = Size(hud.width * scaleX, hud.height * scaleY),
-                cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+                cornerRadius = CornerRadius((8f * hudScale).coerceAtLeast(3f).dp.toPx(), (8f * hudScale).coerceAtLeast(3f).dp.toPx())
             )
 
             if (profile.enabled) {

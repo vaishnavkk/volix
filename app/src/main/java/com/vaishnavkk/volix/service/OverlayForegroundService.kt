@@ -5,17 +5,21 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display
 import android.view.View
@@ -31,6 +35,8 @@ import com.vaishnavkk.volix.data.model.OverlaySettings
 import com.vaishnavkk.volix.service.logic.DisplayRotation
 import com.vaishnavkk.volix.service.logic.EffectiveEdgeLayout
 import com.vaishnavkk.volix.service.logic.OrientationPositionCalculator
+import com.vaishnavkk.volix.service.logic.VolixStateController
+import com.vaishnavkk.volix.service.logic.VolixUiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,11 +49,16 @@ import kotlin.math.roundToInt
 
 /**
  * Foreground service (`specialUse` on Android 14+) hosting both the conflict-free
- * screen-edge swipe handle and the scrubbed Lottie floating volume bar.
+ * screen-edge swipe handle and the scrubbed Lottie floating volume HUD.
+ *
+ * Both the handle and the floating HUD are driven from a single [StateFlow]<[VolixUiState]>
+ * via [VolixStateController], decoupling active touch drags from AudioManager volume broadcasts.
  */
 class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val stateController = VolixStateController()
+    val uiState: StateFlow<VolixUiState> = stateController.state
 
     private lateinit var windowManager: WindowManager
     private lateinit var layoutManager: OrientationLayoutManager
@@ -60,6 +71,7 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
     private var handleParams: WindowManager.LayoutParams? = null
     private var handleLayoutChangeListener: View.OnLayoutChangeListener? = null
     private var isHandleAttached = false
+    private var isVolumeReceiverRegistered = false
 
     private var currentSettings: OverlaySettings = OverlaySettings()
     private var lastRotation: DisplayRotation? = null
@@ -77,6 +89,20 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
                 lastRotation = rotation
                 applyActiveProfileLayout()
             }
+        }
+    }
+
+    // Listens to system volume changes when idle; ignored during active drag + 150ms debounce.
+    private val volumeChangedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ACTION_VOLUME_CHANGED) return
+            val streamType = intent.getIntExtra(EXTRA_VOLUME_STREAM_TYPE, AudioManager.STREAM_MUSIC)
+            val (streamEnum, progress) = volumeController.readStreamProgress(streamType)
+            stateController.onSystemVolumeChanged(
+                volumeFraction = progress,
+                activeStream = streamEnum,
+                nowMs = SystemClock.uptimeMillis()
+            )
         }
     }
 
@@ -100,6 +126,8 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
 
         lastRotation = layoutManager.currentDisplayRotation()
         displayManager?.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
+        registerVolumeReceiver()
+        observeUiState()
         ensureNotificationChannel()
     }
 
@@ -123,8 +151,10 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
                 observeSettings()
                 serviceScope.launch {
                     val snapshot = volumeController.captureSnapshot(currentSettings.autoDetectStream)
-                    hudOverlay.showScrubProgress(snapshot.initialProgress, snapshot.streamLabel)
-                    hudOverlay.scheduleHide(currentSettings.hudTimeoutMs)
+                    stateController.onShowPreview(snapshot.initialProgress, snapshot.streamEnum)
+                    hudOverlay.scheduleHide(currentSettings.hudTimeoutMs) {
+            stateController.onHide()
+        }
                 }
                 return START_STICKY
             }
@@ -154,6 +184,7 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
 
     override fun onDestroy() {
         _isRunning.value = false
+        unregisterVolumeReceiver()
         displayManager?.unregisterDisplayListener(displayListener)
         displayManager = null
         serviceScope.cancel()
@@ -167,7 +198,7 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
     override fun onGestureStart(): EdgeGestureHandler.VolumeSnapshot {
         val snapshot = volumeController.captureSnapshot(currentSettings.autoDetectStream)
         lastAppliedStep = snapshot.currentStep
-        hudOverlay.showScrubProgress(snapshot.initialProgress, snapshot.streamLabel)
+        stateController.onDragStart(snapshot.initialProgress, snapshot.streamEnum)
         return snapshot
     }
 
@@ -176,8 +207,9 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
         progress: Float,
         targetStep: Int
     ) {
-        // Show/scrub the overlay immediately before AudioManager IPC to avoid any visual delay.
-        hudOverlay.showScrubProgress(progress, snapshot.streamLabel)
+        // Drive the floating HUD synchronously from touch deltas before AudioManager IPC.
+        stateController.onDragScrub(progress)
+        // Throttle AudioManager.setStreamVolume strictly to integer step boundary changes.
         val changed = volumeController.applyStep(
             streamType = snapshot.streamType,
             lastAppliedStep = lastAppliedStep,
@@ -194,12 +226,23 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
 
     override fun onGestureEnd() {
         lastAppliedStep = -1
-        hudOverlay.scheduleHide(currentSettings.hudTimeoutMs)
+        stateController.onDragEnd(SystemClock.uptimeMillis())
+        hudOverlay.scheduleHide(currentSettings.hudTimeoutMs) {
+            stateController.onHide()
+        }
     }
 
     // ---- Private helpers ----
 
     private var observingSettings = false
+
+    private fun observeUiState() {
+        serviceScope.launch {
+            stateController.state.collect { state ->
+                hudOverlay.renderState(state)
+            }
+        }
+    }
 
     private fun observeSettings() {
         if (observingSettings) return
@@ -208,6 +251,10 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
         serviceScope.launch {
             repo.settingsFlow.collect { settings ->
                 currentSettings = settings
+                stateController.onConfigUpdated(
+                    hudScale = settings.hudScale,
+                    position = settings.portraitProfile.hudPosition
+                )
                 hudOverlay.applyPresetAndTint(
                     preset = settings.activePreset,
                     useMaterialYouTint = settings.useMaterialYouTint
@@ -215,6 +262,26 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
                 applyActiveProfileLayout()
             }
         }
+    }
+
+    private fun registerVolumeReceiver() {
+        if (isVolumeReceiverRegistered) return
+        val filter = IntentFilter(ACTION_VOLUME_CHANGED)
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                volumeChangedReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            isVolumeReceiverRegistered = true
+        }
+    }
+
+    private fun unregisterVolumeReceiver() {
+        if (!isVolumeReceiverRegistered) return
+        runCatching { unregisterReceiver(volumeChangedReceiver) }
+        isVolumeReceiverRegistered = false
     }
 
     private fun resolveActiveEffectiveLayout(): Pair<OrientationProfile, EffectiveEdgeLayout> {
@@ -262,9 +329,14 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
         }
         val hudShape = activeHudShape(effective)
         hudOverlay.attach(
-            initialRect = layoutManager.computeHudRect(effectiveProfile, hudShape),
+            initialRect = layoutManager.computeHudRect(
+                profile = effectiveProfile,
+                hudShape = hudShape,
+                hudScale = currentSettings.hudScale
+            ),
             initialShape = hudShape,
-            initialBarRotationDegrees = effective.barRotationDegrees
+            initialBarRotationDegrees = effective.barRotationDegrees,
+            initialHudScale = currentSettings.hudScale
         )
         hudOverlay.applyPresetAndTint(
             preset = currentSettings.activePreset,
@@ -303,9 +375,14 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
 
         val hudShape = activeHudShape(effective)
         hudOverlay.updateLayout(
-            rect = layoutManager.computeHudRect(effectiveProfile, hudShape),
+            rect = layoutManager.computeHudRect(
+                profile = effectiveProfile,
+                hudShape = hudShape,
+                hudScale = currentSettings.hudScale
+            ),
             shape = hudShape,
-            barRotationDegrees = effective.barRotationDegrees
+            barRotationDegrees = effective.barRotationDegrees,
+            hudScale = currentSettings.hudScale
         )
     }
 
@@ -417,6 +494,8 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
 
         private const val CHANNEL_ID = "volix_overlay_channel"
         private const val NOTIFICATION_ID = 1042
+        private const val ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
+        private const val EXTRA_VOLUME_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE"
 
         private val _isRunning = MutableStateFlow(false)
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()

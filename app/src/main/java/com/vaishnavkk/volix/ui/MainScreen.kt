@@ -57,6 +57,7 @@ fun MainScreen(
     onHapticsChange: (Boolean) -> Unit,
     onAutoStartOnBootChange: (Boolean) -> Unit,
     onHudTimeoutChange: (Long) -> Unit,
+    onHudScaleChange: (Float) -> Unit,
     onUseMaterialYouTintChange: (Boolean) -> Unit,
     onConsumeFeedback: () -> Unit
 ) {
@@ -204,6 +205,8 @@ fun MainScreen(
                     isCustomSelected = previewRawResId == null,
                     composition = uiState.previewComposition,
                     hudShape = previewHudShape,
+                    hudScale = uiState.settings.hudScale,
+                    onHudScaleChange = onHudScaleChange,
                     barRotationDegrees = previewRotation,
                     useMaterialYouTint = uiState.settings.useMaterialYouTint,
                     onUseMaterialYouTintChange = onUseMaterialYouTintChange,
@@ -228,6 +231,7 @@ fun MainScreen(
                 OrientationProfileCard(
                     profile = profile,
                     hudShape = previewHudShape,
+                    hudScale = uiState.settings.hudScale,
                     onUpdateProfile = onUpdateProfile
                 )
             }

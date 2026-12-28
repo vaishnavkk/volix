@@ -174,6 +174,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsRepository.setHudTimeoutMs(timeoutMs) }
     }
 
+    fun setHudScale(scale: Float) {
+        viewModelScope.launch { settingsRepository.setHudScale(scale) }
+    }
+
     fun setUseMaterialYouTint(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setUseMaterialYouTint(enabled) }
     }

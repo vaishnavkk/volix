@@ -25,6 +25,7 @@ class EdgeGestureHandler(
 
     data class VolumeSnapshot(
         val streamType: Int,
+        val streamEnum: com.vaishnavkk.volix.data.model.AudioStreamType,
         val streamLabel: String,
         val currentStep: Int,
         val minStep: Int,

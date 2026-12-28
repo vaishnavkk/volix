@@ -134,6 +134,7 @@ data class OverlaySettings(
     val hapticsEnabled: Boolean = true,
     val autoStartOnBoot: Boolean = false,
     val hudTimeoutMs: Long = DEFAULT_HUD_TIMEOUT_MS,
+    val hudScale: Float = DEFAULT_HUD_SCALE,
     val useMaterialYouTint: Boolean = true,
     val selectedPresetId: String = LottiePreset.ID_LIQUID_BAR,
     val customPresets: List<LottiePreset> = emptyList(),
@@ -151,5 +152,12 @@ data class OverlaySettings(
         const val MIN_HUD_TIMEOUT_MS = 500L
         const val MAX_HUD_TIMEOUT_MS = 5000L
         const val DEFAULT_HUD_TIMEOUT_MS = 1500L
+
+        const val MIN_HUD_SCALE = 0.5f
+        const val MAX_HUD_SCALE = 1.2f
+        const val DEFAULT_HUD_SCALE = 1.0f
+        const val COMPACT_HUD_SCALE = 0.6f
+        const val STANDARD_HUD_SCALE = 1.0f
+        const val LARGE_HUD_SCALE = 1.2f
     }
 }

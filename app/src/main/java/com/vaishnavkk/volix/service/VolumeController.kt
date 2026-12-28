@@ -37,6 +37,7 @@ class VolumeController(context: Context) {
 
         return EdgeGestureHandler.VolumeSnapshot(
             streamType = androidStream,
+            streamEnum = streamEnum,
             streamLabel = streamEnum.label,
             currentStep = currentStep,
             minStep = minStep,
@@ -46,8 +47,21 @@ class VolumeController(context: Context) {
     }
 
     /**
+     * Reads current normalized progress and [AudioStreamType] for an Android stream index
+     * received from VOLUME_CHANGED_ACTION broadcasts.
+     */
+    fun readStreamProgress(androidStreamType: Int): Pair<AudioStreamType, Float> {
+        val streamEnum = androidStreamType.toAudioStreamEnum()
+        val minStep = getMinVolume(androidStreamType)
+        val maxStep = audioManager.getStreamMaxVolume(androidStreamType).coerceAtLeast(minStep + 1)
+        val currentStep = audioManager.getStreamVolume(androidStreamType).coerceIn(minStep, maxStep)
+        return streamEnum to VolumeStepMapper.stepToProgress(currentStep, minStep, maxStep)
+    }
+
+    /**
      * Applies [targetStep] with flags = 0 so Android does not display the stock volume panel.
-     * Fires a crisp pulse on step change, with a slightly stronger bump at min/max limits.
+     * Fires [VibrationEffect.EFFECT_TICK] (with fallback) on integer step changes, and a
+     * stronger boundary pulse at min/max limits.
      */
     fun applyStep(
         streamType: Int,
@@ -76,9 +90,7 @@ class VolumeController(context: Context) {
     private fun performCrispHaptic(isBoundary: Boolean, feedbackView: View?) {
         val vib = vibrator
         if (vib != null && vib.hasVibrator()) {
-            val durationMs = if (isBoundary) BOUNDARY_DURATION_MS else STEP_DURATION_MS
-            val amplitude = if (isBoundary) BOUNDARY_AMPLITUDE else STEP_AMPLITUDE
-            val effect = VibrationEffect.createOneShot(durationMs, amplitude)
+            val effect = createHapticEffect(vib, isBoundary)
             val vibSuccess = runCatching {
                 vib.vibrate(effect)
                 true
@@ -88,6 +100,39 @@ class VolumeController(context: Context) {
         feedbackView?.performHapticFeedback(
             if (isBoundary) HapticFeedbackConstants.CONTEXT_CLICK else HapticFeedbackConstants.CLOCK_TICK
         )
+    }
+
+    private fun createHapticEffect(vib: Vibrator, isBoundary: Boolean): VibrationEffect {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val effectId = if (isBoundary) {
+                VibrationEffect.EFFECT_HEAVY_CLICK
+            } else {
+                VibrationEffect.EFFECT_TICK
+            }
+            val supported = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                runCatching {
+                    vib.areAllEffectsSupported(effectId) == Vibrator.VIBRATION_EFFECT_SUPPORT_YES
+                }.getOrDefault(false)
+            } else {
+                true
+            }
+            if (supported) {
+                val predefined = runCatching {
+                    VibrationEffect.createPredefined(effectId)
+                }.getOrNull()
+                if (predefined != null) return predefined
+            }
+        }
+        val durationMs = if (isBoundary) BOUNDARY_DURATION_MS else STEP_DURATION_MS
+        val amplitude = if (isBoundary) BOUNDARY_AMPLITUDE else STEP_AMPLITUDE
+        return VibrationEffect.createOneShot(durationMs, amplitude)
+    }
+
+    private fun Int.toAudioStreamEnum(): AudioStreamType = when (this) {
+        AudioManager.STREAM_VOICE_CALL -> AudioStreamType.VOICE_CALL
+        AudioManager.STREAM_RING -> AudioStreamType.RING
+        AudioManager.STREAM_ALARM -> AudioStreamType.ALARM
+        else -> AudioStreamType.MUSIC
     }
 
     @Suppress("DEPRECATION")

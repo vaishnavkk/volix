@@ -56,13 +56,13 @@ object OrientationPositionCalculator {
     const val MAX_EXCLUSION_HEIGHT_DP = 200f
     private const val HUD_EDGE_MARGIN_DP = 20f
 
-    private const val VERTICAL_BAR_WIDTH_RATIO = 0.60f
+    private const val VERTICAL_BAR_WIDTH_RATIO = 0.64f
     private const val VERTICAL_BAR_HEIGHT_RATIO = 1.50f
-    private const val MIN_VERTICAL_BAR_WIDTH_DP = 72f
+    private const val MIN_VERTICAL_BAR_WIDTH_DP = 88f
 
     private const val HORIZONTAL_BAR_WIDTH_RATIO = 1.65f
     private const val HORIZONTAL_BAR_HEIGHT_RATIO = 0.60f
-    private const val MIN_HORIZONTAL_BAR_HEIGHT_DP = 72f
+    private const val MIN_HORIZONTAL_BAR_HEIGHT_DP = 76f
 
     /**
      * Maps the user's single portrait edge preference onto the active physical screen edge
@@ -350,32 +350,40 @@ object OrientationPositionCalculator {
         bounds: ScreenBounds,
         density: Float,
         profile: OrientationProfile,
-        hudShape: HudShape = HudShape.SQUARE
+        hudShape: HudShape = HudShape.SQUARE,
+        hudScale: Float = 1.0f
     ): OverlayRect {
         val safeDensity = density.coerceAtLeast(0.5f)
+        val safeScale = hudScale.coerceIn(
+            com.vaishnavkk.volix.data.model.OverlaySettings.MIN_HUD_SCALE,
+            com.vaishnavkk.volix.data.model.OverlaySettings.MAX_HUD_SCALE
+        )
         val p = profile.sanitized()
         val marginPx = (HUD_EDGE_MARGIN_DP * safeDensity).roundToInt()
 
-        val (desiredW, desiredH) = when (hudShape) {
+        val (baseW, baseH) = when (hudShape) {
             HudShape.SQUARE -> {
-                val size = (p.hudSizeDp * safeDensity).roundToInt()
+                val size = p.hudSizeDp * safeDensity
                 size to size
             }
 
             HudShape.VERTICAL_BAR -> {
-                val minW = (MIN_VERTICAL_BAR_WIDTH_DP * safeDensity).roundToInt()
-                val w = (p.hudSizeDp * VERTICAL_BAR_WIDTH_RATIO * safeDensity).roundToInt().coerceAtLeast(minW)
-                val h = (p.hudSizeDp * VERTICAL_BAR_HEIGHT_RATIO * safeDensity).roundToInt()
+                val minW = MIN_VERTICAL_BAR_WIDTH_DP * safeDensity
+                val w = (p.hudSizeDp * VERTICAL_BAR_WIDTH_RATIO * safeDensity).coerceAtLeast(minW)
+                val h = p.hudSizeDp * VERTICAL_BAR_HEIGHT_RATIO * safeDensity
                 w to h
             }
 
             HudShape.HORIZONTAL_BAR -> {
-                val minH = (MIN_HORIZONTAL_BAR_HEIGHT_DP * safeDensity).roundToInt()
-                val w = (p.hudSizeDp * HORIZONTAL_BAR_WIDTH_RATIO * safeDensity).roundToInt()
-                val h = (p.hudSizeDp * HORIZONTAL_BAR_HEIGHT_RATIO * safeDensity).roundToInt().coerceAtLeast(minH)
+                val minH = MIN_HORIZONTAL_BAR_HEIGHT_DP * safeDensity
+                val w = p.hudSizeDp * HORIZONTAL_BAR_WIDTH_RATIO * safeDensity
+                val h = (p.hudSizeDp * HORIZONTAL_BAR_HEIGHT_RATIO * safeDensity).coerceAtLeast(minH)
                 w to h
             }
         }
+
+        val desiredW = (baseW * safeScale).roundToInt()
+        val desiredH = (baseH * safeScale).roundToInt()
 
         val hudWidth = desiredW.coerceIn(1, bounds.usableWidthPx)
         val hudHeight = desiredH.coerceIn(1, bounds.usableHeightPx)

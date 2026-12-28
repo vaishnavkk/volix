@@ -36,6 +36,7 @@ import kotlin.math.roundToInt
 fun OrientationProfileCard(
     profile: OrientationProfile,
     hudShape: HudShape,
+    hudScale: Float = 1.0f,
     onUpdateProfile: ((OrientationProfile) -> OrientationProfile) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -63,7 +64,7 @@ fun OrientationProfileCard(
                 )
             }
 
-            MiniPhonePreview(profile = profile, hudShape = hudShape)
+            MiniPhonePreview(profile = profile, hudShape = hudShape, hudScale = hudScale)
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(

@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
                     onHapticsChange = viewModel::setHapticsEnabled,
                     onAutoStartOnBootChange = viewModel::setAutoStartOnBoot,
                     onHudTimeoutChange = viewModel::setHudTimeoutMs,
+                    onHudScaleChange = viewModel::setHudScale,
                     onUseMaterialYouTintChange = viewModel::setUseMaterialYouTint,
                     onConsumeFeedback = viewModel::clearFeedbackMessage
                 )
