@@ -1,0 +1,384 @@
+package com.edgelottie.volume.service
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.IBinder
+import android.provider.Settings
+import android.view.View
+import android.view.WindowManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.edgelottie.volume.EdgeLottieApp
+import com.edgelottie.volume.MainActivity
+import com.edgelottie.volume.R
+import com.edgelottie.volume.data.model.OrientationProfile
+import com.edgelottie.volume.data.model.OverlaySettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/**
+ * Foreground service (`specialUse` on Android 14+) hosting both the conflict-free
+ * screen-edge swipe handle and the scrubbed LottieFiles floating volume HUD.
+ */
+class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private lateinit var windowManager: WindowManager
+    private lateinit var layoutManager: OrientationLayoutManager
+    private lateinit var volumeController: VolumeController
+    private lateinit var hudOverlay: VolumeHudOverlay
+    private lateinit var gestureHandler: EdgeGestureHandler
+
+    private var handleView: View? = null
+    private var handleParams: WindowManager.LayoutParams? = null
+    private var handleLayoutChangeListener: View.OnLayoutChangeListener? = null
+    private var isHandleAttached = false
+
+    private var currentSettings: OverlaySettings = OverlaySettings()
+    private var isLandscape: Boolean = false
+    private var lastAppliedStep: Int = -1
+
+    override fun onCreate() {
+        super.onCreate()
+        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        layoutManager = OrientationLayoutManager(this, windowManager)
+        volumeController = VolumeController(this)
+        gestureHandler = EdgeGestureHandler(this, this)
+
+        val app = application as EdgeLottieApp
+        hudOverlay = VolumeHudOverlay(
+            context = this,
+            windowManager = windowManager,
+            layoutManager = layoutManager,
+            lottieFileManager = app.lottieFileManager,
+            scope = serviceScope,
+            onEffectivePresetChanged = ::applyActiveProfileLayout
+        )
+
+        isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        ensureNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                serviceScope.launch {
+                    (application as EdgeLottieApp).settingsRepository.setServiceEnabled(false)
+                }
+                stopSelf()
+                return START_NOT_STICKY
+            }
+
+            ACTION_PREVIEW_HUD -> {
+                startAsForeground()
+                if (!Settings.canDrawOverlays(this)) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                ensureOverlaysAttached()
+                observeSettings()
+                serviceScope.launch {
+                    val snapshot = volumeController.captureSnapshot(currentSettings.autoDetectStream)
+                    hudOverlay.showScrubProgress(snapshot.initialProgress, snapshot.streamLabel)
+                    hudOverlay.scheduleHide(currentSettings.hudTimeoutMs)
+                }
+                return START_STICKY
+            }
+
+            else -> {
+                startAsForeground()
+                if (!Settings.canDrawOverlays(this)) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                _isRunning.value = true
+                ensureOverlaysAttached()
+                observeSettings()
+                return START_STICKY
+            }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        isLandscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+        applyActiveProfileLayout()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        _isRunning.value = false
+        serviceScope.cancel()
+        detachHandle()
+        hudOverlay.detach()
+        super.onDestroy()
+    }
+
+    // ---- EdgeGestureHandler.Listener ----
+
+    override fun onGestureStart(): EdgeGestureHandler.VolumeSnapshot {
+        val snapshot = volumeController.captureSnapshot(currentSettings.autoDetectStream)
+        lastAppliedStep = snapshot.currentStep
+        hudOverlay.showScrubProgress(snapshot.initialProgress, snapshot.streamLabel)
+        return snapshot
+    }
+
+    override fun onVolumeScrub(
+        snapshot: EdgeGestureHandler.VolumeSnapshot,
+        progress: Float,
+        targetStep: Int
+    ) {
+        val changed = volumeController.applyStep(
+            streamType = snapshot.streamType,
+            lastAppliedStep = lastAppliedStep,
+            targetStep = targetStep,
+            hapticsEnabled = currentSettings.hapticsEnabled,
+            feedbackView = handleView
+        )
+        if (changed) {
+            lastAppliedStep = targetStep
+        }
+        hudOverlay.showScrubProgress(progress, snapshot.streamLabel)
+    }
+
+    override fun onGestureEnd() {
+        lastAppliedStep = -1
+        hudOverlay.scheduleHide(currentSettings.hudTimeoutMs)
+    }
+
+    // ---- Private helpers ----
+
+    private var observingSettings = false
+
+    private fun observeSettings() {
+        if (observingSettings) return
+        observingSettings = true
+        val repo = (application as EdgeLottieApp).settingsRepository
+        serviceScope.launch {
+            repo.settingsFlow.collect { settings ->
+                currentSettings = settings
+                hudOverlay.setPreset(settings.activePreset)
+                applyActiveProfileLayout()
+            }
+        }
+    }
+
+    private fun ensureOverlaysAttached() {
+        val profile = activeProfile()
+        if (!isHandleAttached) {
+            val rect = layoutManager.computeHandleRect(profile)
+            val params = layoutManager.createHandleLayoutParams(rect)
+            val listener = View.OnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                if (v.visibility == View.VISIBLE) {
+                    layoutManager.applySystemGestureExclusion(v, v.width, v.height)
+                } else {
+                    layoutManager.applySystemGestureExclusion(v, 0, 0)
+                }
+            }
+            val view = View(this).apply {
+                contentDescription = getString(R.string.edge_handle_content_description)
+                setOnTouchListener(gestureHandler)
+                addOnLayoutChangeListener(listener)
+            }
+            handleLayoutChangeListener = listener
+            handleView = view
+            handleParams = params
+            styleHandleView(view, profile)
+            view.visibility = if (profile.enabled) View.VISIBLE else View.GONE
+            runCatching {
+                windowManager.addView(view, params)
+                isHandleAttached = true
+            }
+        }
+        val hudShape = activeHudShape(profile)
+        hudOverlay.attach(layoutManager.computeHudRect(profile, hudShape), hudShape)
+        hudOverlay.setPreset(currentSettings.activePreset)
+        applyActiveProfileLayout()
+    }
+
+    private fun applyActiveProfileLayout() {
+        val profile = activeProfile()
+        gestureHandler.edgeSide = profile.edgeSide
+        gestureHandler.sensitivity = profile.sensitivity
+
+        val view = handleView
+        val params = handleParams
+        if (view != null && params != null && isHandleAttached) {
+            val handleRect = layoutManager.computeHandleRect(profile)
+            layoutManager.updateLayoutParams(params, handleRect)
+            styleHandleView(view, profile)
+            view.visibility = if (profile.enabled) View.VISIBLE else View.GONE
+            runCatching { windowManager.updateViewLayout(view, params) }
+
+            val targetW = if (profile.enabled) handleRect.width else 0
+            val targetH = if (profile.enabled) handleRect.height else 0
+            layoutManager.applySystemGestureExclusion(view, targetW, targetH)
+            // Re-apply after WindowManager finishes the rotation/relayout pass.
+            view.post {
+                if (handleView === view && isHandleAttached) {
+                    val actualW = if (view.visibility == View.VISIBLE) view.width else 0
+                    val actualH = if (view.visibility == View.VISIBLE) view.height else 0
+                    layoutManager.applySystemGestureExclusion(view, actualW, actualH)
+                }
+            }
+        }
+
+        val hudShape = activeHudShape(profile)
+        hudOverlay.updateLayout(layoutManager.computeHudRect(profile, hudShape), hudShape)
+    }
+
+    private fun activeHudShape(profile: OrientationProfile) =
+        com.edgelottie.volume.service.logic.OrientationPositionCalculator.resolveHudShape(
+            presetSource = hudOverlay.effectivePreset.source,
+            isLandscape = isLandscape,
+            edgeSide = profile.edgeSide
+        )
+
+    private fun styleHandleView(view: View, profile: OrientationProfile) {
+        val baseColor = profile.handleColorArgb.toInt()
+        val alphaInt = (profile.handleOpacity.coerceIn(0f, 1f) * 255f).roundToInt()
+        val fillColor = Color.argb(
+            alphaInt,
+            Color.red(baseColor),
+            Color.green(baseColor),
+            Color.blue(baseColor)
+        )
+        val cornerPx = (minOf(profile.handleThicknessDp, profile.handleLengthDp) * layoutManager.density) / 2f
+        val drawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = cornerPx
+            setColor(fillColor)
+        }
+        view.background = drawable
+    }
+
+    private fun activeProfile(): OrientationProfile =
+        if (isLandscape) currentSettings.landscapeProfile else currentSettings.portraitProfile
+
+    private fun detachHandle() {
+        val view = handleView
+        val listener = handleLayoutChangeListener
+        if (view != null) {
+            if (listener != null) {
+                view.removeOnLayoutChangeListener(listener)
+            }
+            view.setOnTouchListener(null)
+            if (isHandleAttached) {
+                runCatching { windowManager.removeViewImmediate(view) }
+                isHandleAttached = false
+            }
+        }
+        handleLayoutChangeListener = null
+        handleView = null
+        handleParams = null
+    }
+
+    private fun startAsForeground() {
+        val notification = buildNotification()
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        } else {
+            0
+        }
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+    }
+
+    private fun ensureNotificationChannel() {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            getString(R.string.notification_channel_name),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = getString(R.string.notification_channel_description)
+            setSound(null, null)
+            enableVibration(false)
+            setShowBadge(false)
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    private fun buildNotification(): Notification {
+        val openAppIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openAppPendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopIntent = Intent(this, OverlayForegroundService::class.java).apply {
+            action = ACTION_STOP
+        }
+        val stopPendingIntent = PendingIntent.getService(
+            this,
+            1,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_volume_notification)
+            .setContentTitle(getString(R.string.notification_title))
+            .setContentText(getString(R.string.notification_text))
+            .setOngoing(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setContentIntent(openAppPendingIntent)
+            .addAction(0, getString(R.string.notification_action_stop), stopPendingIntent)
+            .build()
+    }
+
+    companion object {
+        const val ACTION_START = "com.edgelottie.volume.action.START"
+        const val ACTION_STOP = "com.edgelottie.volume.action.STOP"
+        const val ACTION_PREVIEW_HUD = "com.edgelottie.volume.action.PREVIEW_HUD"
+
+        private const val CHANNEL_ID = "edge_lottie_overlay_channel"
+        private const val NOTIFICATION_ID = 1042
+
+        private val _isRunning = MutableStateFlow(false)
+        val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
+
+        fun start(context: Context) {
+            val intent = Intent(context, OverlayForegroundService::class.java).apply {
+                action = ACTION_START
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, OverlayForegroundService::class.java))
+        }
+
+        fun previewHud(context: Context) {
+            val intent = Intent(context, OverlayForegroundService::class.java).apply {
+                action = ACTION_PREVIEW_HUD
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+    }
+}

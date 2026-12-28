@@ -1,0 +1,32 @@
+package com.edgelottie.volume
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class BundledLottieJsonTest {
+
+    @Test
+    fun bundledRawLottieFilesHaveValidCompositionStructure() {
+        val expected = listOf(
+            Triple("src/main/res/raw/minimal_vertical_liquid_bar.json", 140, 320),
+            Triple("src/main/res/raw/pulsing_speaker_icon.json", 200, 200)
+        )
+
+        expected.forEach { (path, expectedWidth, expectedHeight) ->
+            val file = File(path).let { if (it.exists()) it else File("app/$path") }
+            assertTrue("Missing bundled Lottie file: $path", file.exists())
+
+            val json = JSONObject(file.readText())
+            assertEquals("5.7.4", json.getString("v"))
+            assertEquals(60.0, json.getDouble("fr"), 0.001)
+            assertEquals(0.0, json.getDouble("ip"), 0.001)
+            assertEquals(60.0, json.getDouble("op"), 0.001)
+            assertEquals(expectedWidth, json.getInt("w"))
+            assertEquals(expectedHeight, json.getInt("h"))
+            assertEquals(5, json.getJSONArray("layers").length())
+        }
+    }
+}
