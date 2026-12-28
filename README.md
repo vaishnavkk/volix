@@ -4,17 +4,17 @@ A native Android app (Kotlin, `minSdk 26`, `targetSdk 35`) that replaces broken 
 
 ## Download APK
 
-[![Download APK](https://img.shields.io/badge/Download_APK-v1.0.0_(11.7_MB)-6B5CE7?style=for-the-badge&logo=android&logoColor=white)](https://github.com/vaishnavkk/volix/releases/download/v1.0.0/EdgeLottieVolume-v1.0.0-debug.apk)
+[![Download volix.apk](https://img.shields.io/badge/Download-volix.apk_(v1.0.1)-6B5CE7?style=for-the-badge&logo=android&logoColor=white)](https://github.com/vaishnavkk/volix/releases/latest/download/volix.apk)
 
-**[⬇️ Direct One-Click Download: EdgeLottieVolume-v1.0.0-debug.apk](https://github.com/vaishnavkk/volix/releases/download/v1.0.0/EdgeLottieVolume-v1.0.0-debug.apk)**
+**[⬇️ Direct One-Click Download: volix.apk](https://github.com/vaishnavkk/volix/releases/latest/download/volix.apk)**
 
-- Tap the button or link above on your Android device to download the APK directly, then open it to install.
-- View release notes: [EdgeLottie Volume v1.0.0 Release](https://github.com/vaishnavkk/volix/releases/tag/v1.0.0)
+- Tap the button or link above on your Android device to download `volix.apk` directly, then open it to install.
+- View all releases: [EdgeLottie Volume Releases](https://github.com/vaishnavkk/volix/releases)
 
 ### Install via ADB
 
 ```bash
-adb install -r EdgeLottieVolume-v1.0.0-debug.apk
+adb install -r volix.apk
 ```
 
 ## Features
@@ -24,7 +24,7 @@ adb install -r EdgeLottieVolume-v1.0.0-debug.apk
 - **LottieFiles Scrubbed HUD** — Binds `LottieAnimationView.progress` directly to volume level (`0f..1f`), calls `AudioManager.setStreamVolume(..., flags = 0)` to suppress the stock volume UI, supports optional auto-detection of active stream (`STREAM_MUSIC`, `STREAM_VOICE_CALL`, `STREAM_RING`, `STREAM_ALARM`), and triggers `CLOCK_TICK` haptics per step.
 - **Built-in & Custom Animations** — Bundles **Minimal Vertical Liquid Bar** (auto-rotates `90°` with swapped bounds in Landscape Top-edge mode) and **Pulsing Speaker Icon** (always upright), plus SAF import for custom `.json` / `.lottie` files with validation and automatic fallback.
 - **Portrait & Landscape Profiles** — Separate DataStore profiles for edge side, position, length, thickness, opacity, color, sensitivity, HUD size, and HUD screen position, updated in place via `onConfigurationChanged()`.
-- **Material 3 Settings UI** — Jetpack Compose dashboard with live `lottie-compose` scrubbing preview, mini phone layout preview, presets/import manager, orientation tabs, and in-app version display (`v1.0.0`).
+- **Material 3 Settings UI** — Jetpack Compose dashboard with live `lottie-compose` scrubbing preview, mini phone layout preview, presets/import manager, orientation tabs, and in-app version display (`v1.0.1`).
 
 ## Build from Source
 
@@ -35,7 +35,7 @@ adb install -r EdgeLottieVolume-v1.0.0-debug.apk
 The debug APK is generated at:
 
 ```text
-app/build/outputs/apk/debug/app-debug.apk
+app/build/outputs/apk/debug/volix-debug.apk
 ```
 
 ## Publishing a New Release

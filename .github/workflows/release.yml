@@ -32,18 +32,15 @@ jobs:
       - name: Run unit tests and build debug APK
         run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
 
-      - name: Package APK with version name
-        env:
-          TAG_NAME: ${{ github.ref_name }}
+      - name: Package APK as volix.apk
         run: |
-          SAFE_REF="${TAG_NAME//\//-}"
-          cp app/build/outputs/apk/debug/app-debug.apk "EdgeLottieVolume-${SAFE_REF}-debug.apk"
-          echo "APK_FILE=EdgeLottieVolume-${SAFE_REF}-debug.apk" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/debug/volix-debug.apk volix.apk
+          echo "APK_FILE=volix.apk" >> "$GITHUB_ENV"
 
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EdgeLottieVolume-debug-apk
+          name: volix-apk
           path: ${{ env.APK_FILE }}
 
       - name: Publish GitHub Release
