@@ -53,6 +53,6 @@ jobs:
             gh release upload "$TAG_NAME" "$APK_FILE" --clobber
           else
             gh release create "$TAG_NAME" "$APK_FILE" \
-              --title "EdgeLottie Volume ${TAG_NAME}" \
+              --title "Volix ${TAG_NAME}" \
               --generate-notes
           fi

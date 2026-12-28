@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "EdgeLottieVolume"
+rootProject.name = "Volix"
 include(":app")
