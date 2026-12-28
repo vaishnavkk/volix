@@ -307,19 +307,33 @@ object LottieMaterialYouTinter {
      * - Frames 0..15 (progress 0.00..0.25): muted neutral -> active primary
      * - Frames 15..60 (progress 0.25..1.00): active primary -> peak highlight
      */
+    @ColorInt
+    internal fun resolveSpeakerColor(
+        progress: Float,
+        @ColorInt mutedColor: Int,
+        @ColorInt activeColor: Int,
+        @ColorInt peakColor: Int,
+    ): Int {
+        val clamped = progress.coerceIn(0f, 1f)
+        return if (clamped <= 0.25f) {
+            ColorUtils.blendARGB(mutedColor, activeColor, clamped / 0.25f)
+        } else {
+            val highMix = ((clamped - 0.25f) / 0.75f).coerceIn(0f, 1f)
+            ColorUtils.blendARGB(activeColor, peakColor, highMix)
+        }
+    }
+
     private fun speakerTransitionCallback(
         @ColorInt mutedColor: Int,
         @ColorInt activeColor: Int,
         @ColorInt peakColor: Int,
     ): LottieValueCallback<Int> = object : LottieValueCallback<Int>() {
-        override fun getValue(frameInfo: LottieFrameInfo<Int>): Int {
-            val progress = frameInfo.overallProgress.coerceIn(0f, 1f)
-            return if (progress <= 0.25f) {
-                ColorUtils.blendARGB(mutedColor, activeColor, progress / 0.25f)
-            } else {
-                val highMix = ((progress - 0.25f) / 0.75f).coerceIn(0f, 1f)
-                ColorUtils.blendARGB(activeColor, peakColor, highMix)
-            }
-        }
+        override fun getValue(frameInfo: LottieFrameInfo<Int>): Int =
+            resolveSpeakerColor(
+                progress = frameInfo.overallProgress,
+                mutedColor = mutedColor,
+                activeColor = activeColor,
+                peakColor = peakColor,
+            )
     }
 }

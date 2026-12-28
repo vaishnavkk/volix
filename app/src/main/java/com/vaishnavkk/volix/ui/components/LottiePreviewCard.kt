@@ -1,5 +1,6 @@
 package com.vaishnavkk.volix.ui.components
 
+import androidx.annotation.RawRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -35,12 +36,23 @@ import kotlin.math.roundToInt
 @Composable
 fun LottiePreviewCard(
     presetName: String,
+    @RawRes rawResId: Int?,
     composition: LottieComposition?,
     hudShape: HudShape,
     progress: Float,
     onProgressChange: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = rememberVolumeTintPalette()
+    val dynamicProperties = rememberVolumeLottieDynamicProperties(
+        rawResId = rawResId,
+        palette = palette,
+    )
+    val hudCardColor = Color(palette.trackFill).copy(alpha = 0.91f)
+    val hudBorderColor = Color(palette.trackBorder).copy(alpha = 0.38f)
+    val hudLabelColor = Color(palette.ticks).copy(alpha = 0.76f)
+    val hudValueColor = Color(palette.ticks)
+
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -93,10 +105,10 @@ fun LottiePreviewCard(
                             modifier = Modifier
                                 .size(width = 246.dp, height = 88.dp)
                                 .clip(RoundedCornerShape(28.dp))
-                                .background(Color(0xFF161925))
+                                .background(hudCardColor)
                                 .border(
                                     width = 1.dp,
-                                    color = Color.White.copy(alpha = 0.14f),
+                                    color = hudBorderColor,
                                     shape = RoundedCornerShape(28.dp)
                                 )
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -106,7 +118,7 @@ fun LottiePreviewCard(
                             Text(
                                 text = "MEDIA",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFB8C0E0),
+                                color = hudLabelColor,
                                 fontWeight = FontWeight.Bold
                             )
                             BoxWithConstraints(
@@ -118,6 +130,7 @@ fun LottiePreviewCard(
                                 LottieAnimation(
                                     composition = composition,
                                     progress = { progress.coerceIn(0f, 1f) },
+                                    dynamicProperties = dynamicProperties,
                                     modifier = Modifier
                                         .requiredSize(width = maxHeight, height = maxWidth)
                                         .graphicsLayer { rotationZ = 90f }
@@ -126,7 +139,7 @@ fun LottiePreviewCard(
                             Text(
                                 text = "${(progress * 100f).roundToInt()}%",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = Color.White,
+                                color = hudValueColor,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -137,10 +150,10 @@ fun LottiePreviewCard(
                             modifier = Modifier
                                 .size(width = 96.dp, height = 216.dp)
                                 .clip(RoundedCornerShape(28.dp))
-                                .background(Color(0xFF161925))
+                                .background(hudCardColor)
                                 .border(
                                     width = 1.dp,
-                                    color = Color.White.copy(alpha = 0.14f),
+                                    color = hudBorderColor,
                                     shape = RoundedCornerShape(28.dp)
                                 )
                                 .padding(10.dp),
@@ -150,12 +163,13 @@ fun LottiePreviewCard(
                             Text(
                                 text = "MEDIA",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFB8C0E0),
+                                color = hudLabelColor,
                                 fontWeight = FontWeight.Bold
                             )
                             LottieAnimation(
                                 composition = composition,
                                 progress = { progress.coerceIn(0f, 1f) },
+                                dynamicProperties = dynamicProperties,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f)
@@ -163,7 +177,7 @@ fun LottiePreviewCard(
                             Text(
                                 text = "${(progress * 100f).roundToInt()}%",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = Color.White,
+                                color = hudValueColor,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -174,10 +188,10 @@ fun LottiePreviewCard(
                             modifier = Modifier
                                 .size(156.dp)
                                 .clip(RoundedCornerShape(28.dp))
-                                .background(Color(0xFF161925))
+                                .background(hudCardColor)
                                 .border(
                                     width = 1.dp,
-                                    color = Color.White.copy(alpha = 0.14f),
+                                    color = hudBorderColor,
                                     shape = RoundedCornerShape(28.dp)
                                 )
                                 .padding(12.dp),
@@ -187,12 +201,13 @@ fun LottiePreviewCard(
                             Text(
                                 text = "MEDIA",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFB8C0E0),
+                                color = hudLabelColor,
                                 fontWeight = FontWeight.Bold
                             )
                             LottieAnimation(
                                 composition = composition,
                                 progress = { progress.coerceIn(0f, 1f) },
+                                dynamicProperties = dynamicProperties,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f)
@@ -200,7 +215,7 @@ fun LottiePreviewCard(
                             Text(
                                 text = "${(progress * 100f).roundToInt()}%",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = Color.White,
+                                color = hudValueColor,
                                 fontWeight = FontWeight.Bold
                             )
                         }

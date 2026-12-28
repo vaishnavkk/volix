@@ -199,9 +199,18 @@ fun MainScreen(
                 edgeSide = previewProfile.edgeSide
             )
 
+            val previewRawResId = when (uiState.previewEffectivePreset.source) {
+                com.vaishnavkk.volix.data.model.PresetSource.BUNDLED_LIQUID_BAR ->
+                    com.vaishnavkk.volix.R.raw.minimal_vertical_liquid_bar
+                com.vaishnavkk.volix.data.model.PresetSource.BUNDLED_SPEAKER ->
+                    com.vaishnavkk.volix.R.raw.pulsing_speaker_icon
+                com.vaishnavkk.volix.data.model.PresetSource.CUSTOM -> null
+            }
+
             item {
                 LottiePreviewCard(
                     presetName = uiState.previewEffectivePreset.name,
+                    rawResId = previewRawResId,
                     composition = uiState.previewComposition,
                     hudShape = previewHudShape,
                     progress = uiState.previewProgress,
