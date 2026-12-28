@@ -109,20 +109,54 @@ class VolumeHudOverlay(
         if (requestedPresetId == preset.id) return
         requestedPresetId = preset.id
         loadJob?.cancel()
+
+        val view = lottieView
+        val palette = VolumeTintPalette.fromMaterialYou(context)
+        val bundledRawRes = when (preset.source) {
+            PresetSource.BUNDLED_LIQUID_BAR -> R.raw.minimal_vertical_liquid_bar
+            PresetSource.BUNDLED_SPEAKER -> R.raw.pulsing_speaker_icon
+            PresetSource.CUSTOM -> null
+        }
+
+        if (bundledRawRes != null && view != null) {
+            val previousEffectiveSource = effectivePreset.source
+            effectivePreset = preset
+            LottieMaterialYouTinter.loadAndTint(
+                lottieView = view,
+                rawResId = bundledRawRes,
+                palette = palette,
+                initialProgress = currentProgress,
+            )
+            if (previousEffectiveSource != preset.source) {
+                onEffectivePresetChanged()
+            }
+            return
+        }
+
         loadJob = scope.launch {
             val loaded = lottieFileManager.loadComposition(preset)
             if (requestedPresetId != preset.id) return@launch
             val previousEffectiveSource = effectivePreset.source
             effectivePreset = loaded.effectivePreset
-            loaded.composition?.let { composition ->
-                lottieView?.let { view ->
-                    view.setComposition(composition)
-                    view.repeatCount = 0
-                    applyMaterialYouTint(view, loaded.effectivePreset)
-                    view.pauseAnimation()
-                    view.progress = currentProgress
+            val targetView = lottieView ?: return@launch
+
+            if (loaded.usedFallback) {
+                LottieMaterialYouTinter.loadAndTint(
+                    lottieView = targetView,
+                    rawResId = R.raw.minimal_vertical_liquid_bar,
+                    palette = VolumeTintPalette.fromMaterialYou(context),
+                    initialProgress = currentProgress,
+                )
+            } else {
+                LottieMaterialYouTinter.detach(targetView)
+                loaded.composition?.let { composition ->
+                    targetView.setComposition(composition)
+                    targetView.repeatCount = 0
+                    targetView.pauseAnimation()
+                    targetView.progress = currentProgress
                 }
             }
+
             if (previousEffectiveSource != loaded.effectivePreset.source) {
                 onEffectivePresetChanged()
             }
