@@ -1,6 +1,7 @@
 package com.vaishnavkk.volix.ui.components
 
 import androidx.annotation.RawRes
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -14,10 +15,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -36,10 +39,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -52,11 +58,12 @@ import com.airbnb.lottie.compose.LottieAnimation
 import com.vaishnavkk.volix.data.model.HudMode
 import com.vaishnavkk.volix.service.logic.HudShape
 import com.vaishnavkk.volix.service.logic.OrientationPositionCalculator
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Zero-delay Live Preview card featuring unified pill glass clipping, adaptive light/dark
- * scrim, 1.25dp gradient rim highlight, high-contrast readout, and explicit Compact / Standard toggles.
+ * Zero-delay Live Preview card featuring unified pill glass clipping, optional playful blob
+ * sound sprite, −/+ stepper buttons, snap markers, and explicit Compact / Standard toggles.
  */
 @Composable
 fun LottiePreviewCard(
@@ -67,6 +74,8 @@ fun LottiePreviewCard(
     hudShape: HudShape,
     hudMode: HudMode,
     onHudModeChange: (HudMode) -> Unit,
+    showSoundSprite: Boolean,
+    onShowSoundSpriteChange: (Boolean) -> Unit,
     useMaterialYouTint: Boolean,
     onUseMaterialYouTintChange: (Boolean) -> Unit,
     progress: Float,
@@ -90,6 +99,7 @@ fun LottiePreviewCard(
         else -> Color(0xDAF0F4FC)
     }
     val accentTint = if (useDynamicCard) Color(palette.liquidEnd) else Color(0xFF48BCFF)
+    val spriteBodyColor = if (useDynamicCard) Color(palette.liquidStart) else MaterialTheme.colorScheme.primary
     val rimBrush = Brush.linearGradient(
         colors = listOf(
             Color.White.copy(alpha = if (isDark) 0.58f else 0.86f),
@@ -119,7 +129,7 @@ fun LottiePreviewCard(
     val labelSize = (if (isCompact) 7.5f else 9.5f).sp
     val valueSize = (if (isCompact) 10.5f else 13f).sp
 
-    val clampedProgress = progress.coerceIn(0f, 1f)
+    val clampedProgress = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
     val haptic = LocalHapticFeedback.current
     var lastHapticBucket by remember { mutableIntStateOf((clampedProgress * 20f).roundToInt()) }
 
@@ -135,7 +145,7 @@ fun LottiePreviewCard(
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
@@ -168,7 +178,8 @@ fun LottiePreviewCard(
                     if (onPreviewOnScreen != null) {
                         OutlinedButton(
                             onClick = onPreviewOnScreen,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                            shape = RoundedCornerShape(999.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
                         ) {
                             Text("Test", style = MaterialTheme.typography.labelLarge)
                         }
@@ -182,7 +193,7 @@ fun LottiePreviewCard(
                 }
             }
 
-            // Two explicit mode toggle buttons: Compact and Standard.
+            // Strictly 2 slider size options: Compact and Standard.
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 HudMode.entries.forEachIndexed { index, mode ->
                     SegmentedButton(
@@ -197,103 +208,182 @@ fun LottiePreviewCard(
                 }
             }
 
-            // Unified pill glass preview stage (fixed height so toggles never shift controls).
+            // Soft preview stage housing optional playful blob sprite above the unified glass pill.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(246.dp),
+                    .height(276.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.52f)),
                 contentAlignment = Alignment.Center
             ) {
-                key(useDynamicCard, rawResId) {
-                    val pillModifier = if (hudShape == HudShape.SQUARE) {
-                        Modifier.size(squareSize)
-                    } else {
-                        Modifier.size(width = barWidth, height = barHeight)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (showSoundSprite) {
+                        PreviewSoundSprite(
+                            progress = clampedProgress,
+                            accentColor = spriteBodyColor,
+                            mutedBg = MaterialTheme.colorScheme.surfaceVariant,
+                            mutedInk = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(width = 34.dp, height = 28.dp)
+                        )
                     }
-                    Box(
-                        modifier = pillModifier
-                            .clip(RoundedCornerShape(50))
-                            .background(scrimColor)
-                            .border(
-                                width = 1.25.dp,
-                                brush = rimBrush,
-                                shape = RoundedCornerShape(50)
-                            )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(
-                                    horizontal = if (isCompact) 5.dp else 7.dp,
-                                    vertical = if (isCompact) 8.dp else 11.dp
-                                ),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(if (isCompact) 2.dp else 4.dp)
+
+                    key(useDynamicCard, rawResId) {
+                        val pillModifier = if (hudShape == HudShape.SQUARE) {
+                            Modifier.size(squareSize)
+                        } else {
+                            Modifier.size(width = barWidth, height = barHeight)
+                        }
+                        Box(
+                            modifier = pillModifier
+                                .clip(RoundedCornerShape(50))
+                                .background(scrimColor)
+                                .border(
+                                    width = 1.25.dp,
+                                    brush = rimBrush,
+                                    shape = RoundedCornerShape(50)
+                                )
                         ) {
-                            Text(
-                                text = "MEDIA",
-                                maxLines = 1,
-                                style = TextStyle(
-                                    fontSize = labelSize,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = if (isCompact) 0.4.sp else 0.8.sp,
-                                    color = labelColor,
-                                    shadow = textShadow
-                                )
-                            )
-                            LottieAnimation(
-                                composition = composition,
-                                progress = { clampedProgress },
-                                dynamicProperties = dynamicProperties,
+                            Column(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
-                                    .graphicsLayer { rotationZ = 0f }
-                            )
-                            Text(
-                                text = "${(clampedProgress * 100f).roundToInt()}%",
-                                maxLines = 1,
-                                style = TextStyle(
-                                    fontSize = valueSize,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textColor,
-                                    shadow = textShadow
+                                    .fillMaxSize()
+                                    .padding(
+                                        horizontal = if (isCompact) 5.dp else 7.dp,
+                                        vertical = if (isCompact) 8.dp else 11.dp
+                                    ),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(if (isCompact) 2.dp else 4.dp)
+                            ) {
+                                Text(
+                                    text = "MEDIA",
+                                    maxLines = 1,
+                                    style = TextStyle(
+                                        fontSize = labelSize,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = if (isCompact) 0.4.sp else 0.8.sp,
+                                        color = labelColor,
+                                        shadow = textShadow
+                                    )
                                 )
+                                LottieAnimation(
+                                    composition = composition,
+                                    progress = { clampedProgress },
+                                    dynamicProperties = dynamicProperties,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                        .graphicsLayer { rotationZ = 0f }
+                                )
+                                Text(
+                                    text = "${(clampedProgress * 100f).roundToInt()}%",
+                                    maxLines = 1,
+                                    style = TextStyle(
+                                        fontSize = valueSize,
+                                        fontWeight = FontWeight.Bold,
+                                        color = textColor,
+                                        shadow = textShadow
+                                    )
+                                )
+                            }
+                            // Inner liquid-glass sheen strictly clipped inside the unified pill outline.
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(sheenBrush)
                             )
                         }
-                        // Inner liquid-glass sheen strictly clipped inside the unified pill outline.
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(sheenBrush)
-                        )
                     }
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Slider(
-                    value = clampedProgress,
-                    onValueChange = handleSliderChange,
-                    valueRange = 0f..1f
-                )
+            // Volume stepper + slider + 0/25/50/75/100 snap dots + quick preset pills.
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalIconButton(
+                        onClick = { handleSliderChange(clampedProgress - 0.05f) },
+                        shape = CircleShape,
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Text(
+                            text = "−",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Slider(
+                        value = clampedProgress,
+                        onValueChange = handleSliderChange,
+                        valueRange = 0f..1f,
+                        steps = 3,
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilledTonalIconButton(
+                        onClick = { handleSliderChange(clampedProgress + 0.05f) },
+                        shape = CircleShape,
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Text(
+                            text = "+",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilledTonalButton(
                         onClick = { handleSliderChange(0f) },
+                        shape = RoundedCornerShape(999.dp),
                         modifier = Modifier.weight(1f)
                     ) { Text("0%") }
                     FilledTonalButton(
                         onClick = { handleSliderChange(0.5f) },
+                        shape = RoundedCornerShape(999.dp),
                         modifier = Modifier.weight(1f)
                     ) { Text("50%") }
                     FilledTonalButton(
                         onClick = { handleSliderChange(1f) },
+                        shape = RoundedCornerShape(999.dp),
                         modifier = Modifier.weight(1f)
                     ) { Text("100%") }
                 }
+            }
+
+            HorizontalDivider()
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                ) {
+                    Text(
+                        text = "Sound sprite buddy",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = "Show optional playful blob above the volume bar.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = showSoundSprite,
+                    onCheckedChange = onShowSoundSpriteChange
+                )
             }
 
             HorizontalDivider()
@@ -333,6 +423,51 @@ fun LottiePreviewCard(
                     enabled = !isCustomSelected
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun PreviewSoundSprite(
+    progress: Float,
+    accentColor: Color,
+    mutedBg: Color,
+    mutedInk: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val isMuted = progress <= 0.01f
+        val baseH = min(h * 0.88f, w * 0.8f)
+        val drawH = if (isMuted) baseH * 0.84f else baseH
+        val drawW = (drawH * 1.2f).coerceAtMost(w * 0.96f)
+        val cx = w / 2f
+        val cy = h / 2f + if (isMuted) h * 0.06f else 0f
+
+        drawRoundRect(
+            color = if (isMuted) mutedBg else accentColor,
+            topLeft = Offset(cx - drawW / 2f, cy - drawH / 2f),
+            size = Size(drawW, drawH),
+            cornerRadius = CornerRadius(drawH * 0.48f, drawH * 0.48f)
+        )
+
+        val eyeOffsetX = drawW * 0.21f
+        val eyeY = cy - drawH * 0.05f
+        val ink = if (isMuted) mutedInk else Color.White
+        if (isMuted) {
+            val ew = drawW * 0.12f
+            val stroke = drawH * 0.09f
+            drawLine(ink, Offset(cx - eyeOffsetX - ew / 2f, eyeY), Offset(cx - eyeOffsetX + ew / 2f, eyeY), stroke, StrokeCap.Round)
+            drawLine(ink, Offset(cx + eyeOffsetX - ew / 2f, eyeY), Offset(cx + eyeOffsetX + ew / 2f, eyeY), stroke, StrokeCap.Round)
+            drawLine(ink, Offset(cx - ew * 0.35f, cy + drawH * 0.18f), Offset(cx + ew * 0.35f, cy + drawH * 0.18f), stroke, StrokeCap.Round)
+        } else {
+            val eyeR = drawH * 0.095f
+            drawCircle(ink, eyeR, Offset(cx - eyeOffsetX, eyeY))
+            drawCircle(ink, eyeR, Offset(cx + eyeOffsetX, eyeY))
+            drawCircle(ink.copy(alpha = 0.38f), drawH * 0.055f, Offset(cx - eyeOffsetX * 1.48f, eyeY + drawH * 0.16f))
+            drawCircle(ink.copy(alpha = 0.38f), drawH * 0.055f, Offset(cx + eyeOffsetX * 1.48f, eyeY + drawH * 0.16f))
+            drawCircle(ink, drawH * (0.045f + progress * 0.038f), Offset(cx, cy + drawH * 0.17f))
         }
     }
 }

@@ -24,26 +24,32 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.vaishnavkk.volix.data.model.EdgeSide
+import com.vaishnavkk.volix.data.model.HandleThickness
 import com.vaishnavkk.volix.data.model.HudMode
 import com.vaishnavkk.volix.data.model.OverlaySettings
+import com.vaishnavkk.volix.data.model.SwipePosition
 import com.vaishnavkk.volix.service.logic.HudShape
 import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Edge handle styling card. Explicit bar-position controls and continuous scale sliders
- * are intentionally removed — placement is strictly governed by Compact / Standard mode
- * and locked display rotations (ROTATION_0, ROTATION_90, ROTATION_180, ROTATION_270).
+ * Edge & Handle card: Left/Right edge side, Top/Center/Bottom swipe position,
+ * and Thin/Standard/Wide swipe-area thickness (for screen-guard users).
+ * Volume slider size remains strictly the 2-option Compact/Standard toggle in Live Preview.
  */
 @Composable
 fun OrientationProfileCard(
     edgeSide: EdgeSide,
     hudMode: HudMode,
     hudShape: HudShape,
+    swipePosition: SwipePosition,
+    handleThickness: HandleThickness,
     handleOpacity: Float,
     handleColorArgb: Long,
     sensitivity: Float,
     onEdgeSideChange: (EdgeSide) -> Unit,
+    onSwipePositionChange: (SwipePosition) -> Unit,
+    onHandleThicknessChange: (HandleThickness) -> Unit,
     onHandleOpacityChange: (Float) -> Unit,
     onHandleColorChange: (Long) -> Unit,
     onSensitivityChange: (Float) -> Unit,
@@ -51,7 +57,7 @@ fun OrientationProfileCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
@@ -67,7 +73,7 @@ fun OrientationProfileCard(
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = "Automatically locked to your screen edge across portrait and landscape.",
+                    text = "Pick Left or Right edge; Volix auto-adapts cleanly in landscape.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -77,10 +83,13 @@ fun OrientationProfileCard(
                 edgeSide = edgeSide,
                 hudMode = hudMode,
                 hudShape = hudShape,
+                swipePosition = swipePosition,
+                handleThickness = handleThickness,
                 handleOpacity = handleOpacity,
                 handleColorArgb = handleColorArgb
             )
 
+            // 1. Edge Side (strictly Left or Right)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Edge Side",
@@ -97,6 +106,29 @@ fun OrientationProfileCard(
                     }
                 }
             }
+
+            // 2. Swipe Position (Up / Down along portrait edge)
+            DiscreteStepSlider(
+                label = "Swipe position",
+                valueText = swipePosition.label,
+                selectedIndex = swipePosition.ordinal,
+                labels = SwipePosition.entries.map { it.label },
+                onSelectIndex = { idx ->
+                    onSwipePositionChange(SwipePosition.entries[idx.coerceIn(0, SwipePosition.entries.lastIndex)])
+                }
+            )
+
+            // 3. Swipe Area Thickness (helps users with raised screen guards)
+            DiscreteStepSlider(
+                label = "Swipe area thickness",
+                valueText = handleThickness.dpLabel,
+                helperText = "Wider area makes swiping easier with a screen guard.",
+                selectedIndex = handleThickness.ordinal,
+                labels = HandleThickness.entries.map { it.label },
+                onSelectIndex = { idx ->
+                    onHandleThicknessChange(HandleThickness.entries[idx.coerceIn(0, HandleThickness.entries.lastIndex)])
+                }
+            )
 
             LabeledSlider(
                 label = "Handle Opacity",
@@ -147,6 +179,63 @@ fun OrientationProfileCard(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscreteStepSlider(
+    label: String,
+    valueText: String,
+    selectedIndex: Int,
+    labels: List<String>,
+    onSelectIndex: (Int) -> Unit,
+    helperText: String? = null
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        if (helperText != null) {
+            Text(
+                text = helperText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Slider(
+            value = selectedIndex.toFloat(),
+            onValueChange = { onSelectIndex(it.roundToInt()) },
+            valueRange = 0f..(labels.lastIndex.coerceAtLeast(1)).toFloat(),
+            steps = (labels.size - 2).coerceAtLeast(0)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            labels.forEachIndexed { idx, text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (idx == selectedIndex) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
             }
         }
     }

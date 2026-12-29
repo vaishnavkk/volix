@@ -12,7 +12,9 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import com.vaishnavkk.volix.data.model.EdgeSide
+import com.vaishnavkk.volix.data.model.HandleThickness
 import com.vaishnavkk.volix.data.model.HudMode
+import com.vaishnavkk.volix.data.model.SwipePosition
 import com.vaishnavkk.volix.service.logic.DisplayRotation
 import com.vaishnavkk.volix.service.logic.HudShape
 import com.vaishnavkk.volix.service.logic.OrientationPositionCalculator
@@ -75,21 +77,36 @@ class OrientationLayoutManager(
     fun createHudLayoutParams(rect: OverlayRect): WindowManager.LayoutParams =
         baseOverlayParams(rect, extraFlags = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
 
-    fun computeHandleRect(mode: HudMode, edgeSide: EdgeSide): OverlayRect =
+    fun computeHandleRect(
+        mode: HudMode,
+        edgeSide: EdgeSide,
+        swipePosition: SwipePosition = SwipePosition.CENTER,
+        handleThickness: HandleThickness = HandleThickness.STANDARD
+    ): OverlayRect =
         OrientationPositionCalculator.calculateHandleRect(
             bounds = currentScreenBounds(),
             density = density,
             mode = mode,
-            edgeSide = edgeSide
+            edgeSide = edgeSide,
+            swipePosition = swipePosition,
+            handleThickness = handleThickness
         )
 
-    fun computeHudRect(mode: HudMode, edgeSide: EdgeSide, hudShape: HudShape): OverlayRect =
+    fun computeHudRect(
+        mode: HudMode,
+        edgeSide: EdgeSide,
+        hudShape: HudShape,
+        swipePosition: SwipePosition = SwipePosition.CENTER,
+        includeSoundSprite: Boolean = false
+    ): OverlayRect =
         OrientationPositionCalculator.calculateHudRect(
             bounds = currentScreenBounds(),
             density = density,
             mode = mode,
             edgeSide = edgeSide,
-            hudShape = hudShape
+            hudShape = hudShape,
+            swipePosition = swipePosition,
+            includeSoundSprite = includeSoundSprite
         )
 
     fun updateLayoutParams(params: WindowManager.LayoutParams, rect: OverlayRect) {

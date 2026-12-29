@@ -1,8 +1,10 @@
 package com.vaishnavkk.volix.service.logic
 
 import com.vaishnavkk.volix.data.model.EdgeSide
+import com.vaishnavkk.volix.data.model.HandleThickness
 import com.vaishnavkk.volix.data.model.HudMode
 import com.vaishnavkk.volix.data.model.PresetSource
+import com.vaishnavkk.volix.data.model.SwipePosition
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -55,7 +57,9 @@ data class OverlayRect(
 
 /**
  * Pure Kotlin layout calculator computing tight, zero-dead-padding WindowManager bounds
- * solely from [HudMode] (Compact / Standard), selected edge (Left / Right), and [DisplayRotation].
+ * from [HudMode] (Compact / Standard), [SwipePosition] (Top / Center / Bottom),
+ * [HandleThickness] (screen-guard safe swipe width), selected edge (Left / Right),
+ * optional sound sprite buddy space, and [DisplayRotation].
  */
 object OrientationPositionCalculator {
 
@@ -77,12 +81,21 @@ object OrientationPositionCalculator {
     const val STANDARD_SQUARE_DP = 128f
     const val STANDARD_EDGE_GAP_DP = 14f
 
+    // Vertical allowance reserved strictly above the pill when optional playful blob sprite is enabled
+    const val SOUND_SPRITE_HEIGHT_DP = 28f
+    const val SOUND_SPRITE_GAP_DP = 6f
+    const val SOUND_SPRITE_EXTRA_HEIGHT_DP = SOUND_SPRITE_HEIGHT_DP + SOUND_SPRITE_GAP_DP
+
+    // Fraction of remaining vertical half-span used by Top / Bottom positions (keeps clear of bars)
+    const val VERTICAL_POSITION_FACTOR = 0.68f
+
     /**
      * Maps the user's Left / Right edge choice across all four display rotations.
      *
      * In both landscape rotations ([DisplayRotation.ROTATION_90] and [DisplayRotation.ROTATION_270]),
      * the liquid bar rotates 90° clockwise (`barRotationDegrees = 90f`), filling left-to-right so
-     * swiping right (`+dx`) increases volume. The speaker icon always stays upright (`0f`).
+     * swiping right (`+dx`) increases volume. The speaker icon and optional sound sprite stay
+     * upright (`0f`) so the viewer always sees a consistent orientation.
      */
     fun resolvePhysicalEdgeLayout(
         userEdgeSide: EdgeSide,
@@ -150,41 +163,74 @@ object OrientationPositionCalculator {
         else -> barRotationDegrees
     }
 
-    fun handleThicknessDp(mode: HudMode): Float =
-        if (mode == HudMode.COMPACT) COMPACT_HANDLE_THICKNESS_DP else STANDARD_HANDLE_THICKNESS_DP
+    fun handleThicknessDp(
+        mode: HudMode,
+        thickness: HandleThickness = HandleThickness.STANDARD
+    ): Float = when (thickness) {
+        HandleThickness.THIN -> HandleThickness.THIN.dp
+        HandleThickness.WIDE -> HandleThickness.WIDE.dp
+        HandleThickness.STANDARD -> if (mode == HudMode.COMPACT) COMPACT_HANDLE_THICKNESS_DP else STANDARD_HANDLE_THICKNESS_DP
+    }
 
     fun handleLengthDp(mode: HudMode): Float =
         if (mode == HudMode.COMPACT) COMPACT_HANDLE_LENGTH_DP else STANDARD_HANDLE_LENGTH_DP
+
+    /**
+     * Computes vertical `Gravity.CENTER_VERTICAL` offset for portrait Top / Center / Bottom
+     * placement while keeping the view completely inside safe usable insets.
+     */
+    internal fun verticalOffsetPx(
+        bounds: ScreenBounds,
+        viewHeightPx: Int,
+        swipePosition: SwipePosition
+    ): Int {
+        val centerOffsetY = (bounds.insetTopPx - bounds.insetBottomPx) / 2
+        val maxShift = ((bounds.usableHeightPx - viewHeightPx) / 2).coerceAtLeast(0)
+        val shift = (maxShift * VERTICAL_POSITION_FACTOR).roundToInt()
+        return when (swipePosition) {
+            SwipePosition.TOP -> centerOffsetY - shift
+            SwipePosition.CENTER -> centerOffsetY
+            SwipePosition.BOTTOM -> centerOffsetY + shift
+        }
+    }
 
     fun calculateHandleRect(
         bounds: ScreenBounds,
         density: Float,
         mode: HudMode,
-        edgeSide: EdgeSide
+        edgeSide: EdgeSide,
+        swipePosition: SwipePosition = SwipePosition.CENTER,
+        handleThickness: HandleThickness = HandleThickness.STANDARD
     ): OverlayRect {
         val safeDensity = density.coerceAtLeast(0.5f)
         val lengthPx = (handleLengthDp(mode) * safeDensity).roundToInt().coerceAtLeast(1)
-        val thicknessPx = (handleThicknessDp(mode) * safeDensity).roundToInt().coerceAtLeast(1)
-        val centerOffsetY = (bounds.insetTopPx - bounds.insetBottomPx) / 2
+        val thicknessPx = (handleThicknessDp(mode, handleThickness) * safeDensity).roundToInt().coerceAtLeast(1)
         val centerOffsetX = (bounds.insetLeftPx - bounds.insetRightPx) / 2
 
         return when (edgeSide) {
-            EdgeSide.LEFT -> OverlayRect(
-                anchor = OverlayAnchor.START_CENTER_VERTICAL,
-                offsetX = bounds.insetLeftPx,
-                offsetY = centerOffsetY,
-                width = thicknessPx.coerceAtMost(bounds.usableWidthPx),
-                height = lengthPx.coerceAtMost(bounds.usableHeightPx)
-            )
+            EdgeSide.LEFT -> {
+                val h = lengthPx.coerceAtMost(bounds.usableHeightPx)
+                OverlayRect(
+                    anchor = OverlayAnchor.START_CENTER_VERTICAL,
+                    offsetX = bounds.insetLeftPx,
+                    offsetY = verticalOffsetPx(bounds, h, swipePosition),
+                    width = thicknessPx.coerceAtMost(bounds.usableWidthPx),
+                    height = h
+                )
+            }
 
-            EdgeSide.RIGHT -> OverlayRect(
-                anchor = OverlayAnchor.END_CENTER_VERTICAL,
-                offsetX = bounds.insetRightPx,
-                offsetY = centerOffsetY,
-                width = thicknessPx.coerceAtMost(bounds.usableWidthPx),
-                height = lengthPx.coerceAtMost(bounds.usableHeightPx)
-            )
+            EdgeSide.RIGHT -> {
+                val h = lengthPx.coerceAtMost(bounds.usableHeightPx)
+                OverlayRect(
+                    anchor = OverlayAnchor.END_CENTER_VERTICAL,
+                    offsetX = bounds.insetRightPx,
+                    offsetY = verticalOffsetPx(bounds, h, swipePosition),
+                    width = thicknessPx.coerceAtMost(bounds.usableWidthPx),
+                    height = h
+                )
+            }
 
+            // Landscape edges always auto-center horizontally for movies and games.
             EdgeSide.TOP -> OverlayRect(
                 anchor = OverlayAnchor.TOP_CENTER_HORIZONTAL,
                 offsetX = centerOffsetX,
@@ -212,7 +258,9 @@ object OrientationPositionCalculator {
         density: Float,
         mode: HudMode,
         edgeSide: EdgeSide,
-        hudShape: HudShape
+        hudShape: HudShape,
+        swipePosition: SwipePosition = SwipePosition.CENTER,
+        includeSoundSprite: Boolean = false
     ): OverlayRect {
         val safeDensity = density.coerceAtLeast(0.5f)
         val isCompact = mode == HudMode.COMPACT
@@ -220,16 +268,20 @@ object OrientationPositionCalculator {
         val barLen = (if (isCompact) COMPACT_BAR_LENGTH_DP else STANDARD_BAR_LENGTH_DP) * safeDensity
         val square = (if (isCompact) COMPACT_SQUARE_DP else STANDARD_SQUARE_DP) * safeDensity
         val edgeGap = ((if (isCompact) COMPACT_EDGE_GAP_DP else STANDARD_EDGE_GAP_DP) * safeDensity).roundToInt()
+        val spriteExtraPx = if (includeSoundSprite) {
+            (SOUND_SPRITE_EXTRA_HEIGHT_DP * safeDensity).roundToInt()
+        } else {
+            0
+        }
 
         val (desiredW, desiredH) = when (hudShape) {
-            HudShape.VERTICAL_BAR -> barThick.roundToInt() to barLen.roundToInt()
-            HudShape.HORIZONTAL_BAR -> barLen.roundToInt() to barThick.roundToInt()
-            HudShape.SQUARE -> square.roundToInt() to square.roundToInt()
+            HudShape.VERTICAL_BAR -> barThick.roundToInt() to (barLen.roundToInt() + spriteExtraPx)
+            HudShape.HORIZONTAL_BAR -> barLen.roundToInt() to (barThick.roundToInt() + spriteExtraPx)
+            HudShape.SQUARE -> square.roundToInt() to (square.roundToInt() + spriteExtraPx)
         }
 
         val hudWidth = desiredW.coerceIn(1, bounds.usableWidthPx)
         val hudHeight = desiredH.coerceIn(1, bounds.usableHeightPx)
-        val centerOffsetY = (bounds.insetTopPx - bounds.insetBottomPx) / 2
         val centerOffsetX = (bounds.insetLeftPx - bounds.insetRightPx) / 2
 
         return when (edgeSide) {
@@ -237,7 +289,7 @@ object OrientationPositionCalculator {
                 anchor = OverlayAnchor.START_CENTER_VERTICAL,
                 offsetX = (bounds.insetLeftPx + edgeGap)
                     .coerceAtMost((bounds.widthPx - bounds.insetRightPx - hudWidth).coerceAtLeast(0)),
-                offsetY = centerOffsetY,
+                offsetY = verticalOffsetPx(bounds, hudHeight, swipePosition),
                 width = hudWidth,
                 height = hudHeight
             )
@@ -246,7 +298,7 @@ object OrientationPositionCalculator {
                 anchor = OverlayAnchor.END_CENTER_VERTICAL,
                 offsetX = (bounds.insetRightPx + edgeGap)
                     .coerceAtMost((bounds.widthPx - bounds.insetLeftPx - hudWidth).coerceAtLeast(0)),
-                offsetY = centerOffsetY,
+                offsetY = verticalOffsetPx(bounds, hudHeight, swipePosition),
                 width = hudWidth,
                 height = hudHeight
             )

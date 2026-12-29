@@ -17,6 +17,18 @@ enum class HudMode(val label: String) {
     STANDARD("Standard")
 }
 
+enum class SwipePosition(val label: String) {
+    TOP("Top"),
+    CENTER("Center"),
+    BOTTOM("Bottom")
+}
+
+enum class HandleThickness(val label: String, val dpLabel: String, val dp: Float) {
+    THIN("Thin", "14 dp", 14f),
+    STANDARD("Standard", "22 dp", 22f),
+    WIDE("Wide", "36 dp", 36f)
+}
+
 enum class AudioStreamType(val label: String) {
     MUSIC("MEDIA"),
     VOICE_CALL("CALL"),
@@ -111,6 +123,9 @@ data class OverlaySettings(
     val serviceEnabled: Boolean = false,
     val edgeSide: EdgeSide = EdgeSide.RIGHT,
     val hudMode: HudMode = HudMode.STANDARD,
+    val swipePosition: SwipePosition = SwipePosition.CENTER,
+    val handleThickness: HandleThickness = HandleThickness.STANDARD,
+    val showSoundSprite: Boolean = false,
     val handleOpacity: Float = 0.35f,
     val handleColorArgb: Long = 0xFF6B5CE7L,
     val sensitivity: Float = 1.0f,

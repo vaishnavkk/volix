@@ -11,9 +11,11 @@ import com.airbnb.lottie.LottieComposition
 import com.vaishnavkk.volix.VolixApp
 import com.vaishnavkk.volix.data.WebLottieResult
 import com.vaishnavkk.volix.data.model.EdgeSide
+import com.vaishnavkk.volix.data.model.HandleThickness
 import com.vaishnavkk.volix.data.model.HudMode
 import com.vaishnavkk.volix.data.model.LottiePreset
 import com.vaishnavkk.volix.data.model.OverlaySettings
+import com.vaishnavkk.volix.data.model.SwipePosition
 import com.vaishnavkk.volix.service.OverlayForegroundService
 import com.vaishnavkk.volix.ui.components.DIRECT_URL_ID
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -120,6 +122,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setHudMode(mode: HudMode) {
         viewModelScope.launch { settingsRepository.setHudMode(mode) }
+    }
+
+    fun setSwipePosition(position: SwipePosition) {
+        viewModelScope.launch { settingsRepository.setSwipePosition(position) }
+    }
+
+    fun setHandleThickness(thickness: HandleThickness) {
+        viewModelScope.launch { settingsRepository.setHandleThickness(thickness) }
+    }
+
+    fun setShowSoundSprite(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setShowSoundSprite(enabled) }
     }
 
     fun setEdgeSide(edgeSide: EdgeSide) {

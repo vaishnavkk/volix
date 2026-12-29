@@ -35,7 +35,7 @@ class VolixStateController(
     private var lastDragEndTimeMs: Long = Long.MIN_VALUE / 2
 
     fun onDragStart(volumeFraction: Float, activeStream: AudioStreamType) {
-        val clamped = volumeFraction.coerceIn(0f, 1f)
+        val clamped = sanitizeFraction(volumeFraction)
         _state.update {
             it.copy(
                 volumeFraction = clamped,
@@ -47,7 +47,7 @@ class VolixStateController(
     }
 
     fun onDragScrub(volumeFraction: Float) {
-        val clamped = volumeFraction.coerceIn(0f, 1f)
+        val clamped = sanitizeFraction(volumeFraction)
         _state.update {
             it.copy(
                 volumeFraction = clamped,
@@ -72,7 +72,7 @@ class VolixStateController(
         if (current.isDragging || withinDebounce) {
             return false
         }
-        val clamped = volumeFraction.coerceIn(0f, 1f)
+        val clamped = sanitizeFraction(volumeFraction)
         _state.update {
             it.copy(
                 volumeFraction = clamped,
@@ -83,7 +83,7 @@ class VolixStateController(
     }
 
     fun onShowPreview(volumeFraction: Float, activeStream: AudioStreamType) {
-        val clamped = volumeFraction.coerceIn(0f, 1f)
+        val clamped = sanitizeFraction(volumeFraction)
         _state.update {
             it.copy(
                 volumeFraction = clamped,
@@ -92,6 +92,9 @@ class VolixStateController(
             )
         }
     }
+
+    private fun sanitizeFraction(value: Float): Float =
+        if (value.isFinite()) value.coerceIn(0f, 1f) else 0f
 
     fun onHide() {
         _state.update { current ->

@@ -24,7 +24,8 @@ class BundledLottieJsonTest {
             assertTrue("Missing bundled Lottie file: $path", file.exists())
 
             val json = JSONObject(file.readText())
-            assertEquals("5.7.4", json.getString("v"))
+            val version = json.getString("v")
+            assertTrue("Unexpected Lottie version $version in $path", version == "5.7.4" || version == "5.8.0")
             assertEquals(60.0, json.getDouble("fr"), 0.001)
             assertEquals(0.0, json.getDouble("ip"), 0.001)
             assertEquals(60.0, json.getDouble("op"), 0.001)

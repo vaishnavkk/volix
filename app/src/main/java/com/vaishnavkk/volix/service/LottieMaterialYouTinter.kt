@@ -171,8 +171,10 @@ object LottieMaterialYouTinter {
         @RawRes rawResId: Int,
         palette: VolumeTintPalette = VolumeTintPalette.fromMaterialYou(lottieView.context),
         initialProgress: Float = lottieView.progress,
+        progressProvider: () -> Float = { initialProgress },
     ) {
         detach(lottieView)
+        clearBundledCallbacks(lottieView)
 
         // Calling setAnimation first clears the old composition so the listener
         // only fires for the newly requested preset (even on memory-cache hits).
@@ -181,7 +183,8 @@ object LottieMaterialYouTinter {
         val listener = LottieOnCompositionLoadedListener {
             applyTint(lottieView, rawResId, palette)
             lottieView.pauseAnimation()
-            lottieView.progress = initialProgress.coerceIn(0f, 1f)
+            val liveProgress = progressProvider()
+            lottieView.progress = if (liveProgress.isFinite()) liveProgress.coerceIn(0f, 1f) else 0f
             lottieView.invalidate()
         }
         activeListeners[lottieView] = listener
@@ -374,7 +377,7 @@ object LottieMaterialYouTinter {
         @ColorInt activeColor: Int,
         @ColorInt peakColor: Int,
     ): Int {
-        val clamped = progress.coerceIn(0f, 1f)
+        val clamped = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
         return if (clamped <= 0.25f) {
             blendArgb(mutedColor, activeColor, clamped / 0.25f)
         } else {

@@ -42,7 +42,7 @@ fun PresetSelectorCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
@@ -68,7 +68,7 @@ fun PresetSelectorCard(
                 val isSelected = preset.id == selectedPresetId
                 Surface(
                     onClick = { onSelectPreset(preset.id) },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = if (isSelected) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {

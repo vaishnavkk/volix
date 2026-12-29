@@ -4,13 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
@@ -24,7 +27,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
@@ -64,6 +67,11 @@ fun LottieWebSearchDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Text(
+                    text = "Search query",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -72,13 +80,17 @@ fun LottieWebSearchDialog(
                     OutlinedTextField(
                         value = query,
                         onValueChange = onQueryChange,
-                        placeholder = { Text("volume, wave, speaker...") },
+                        placeholder = { Text("volume, wave, speaker...", fontSize = 16.sp) },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     Button(
                         onClick = onSearch,
-                        enabled = !isSearching && query.isNotBlank()
+                        enabled = !isSearching && query.isNotBlank(),
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
@@ -136,14 +148,18 @@ fun LottieWebSearchDialog(
                 OutlinedTextField(
                     value = directUrl,
                     onValueChange = { directUrl = it },
-                    placeholder = { Text("https://.../animation.json") },
+                    placeholder = { Text("https://.../animation.json", fontSize = 16.sp) },
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 FilledTonalButton(
                     onClick = { onImportDirectUrl(directUrl) },
                     enabled = downloadingId == null && directUrl.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 46.dp)
                 ) {
                     if (downloadingId == DIRECT_URL_ID) {
                         CircularProgressIndicator(
@@ -154,14 +170,21 @@ fun LottieWebSearchDialog(
                         )
                         Text("Validating...")
                     } else {
-                        Text("Fetch & Apply URL")
+                        Text("Apply from URL")
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close")
+            FilledTonalButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier.heightIn(min = 44.dp)
+            ) {
+                Text(
+                    text = "Close",
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                )
             }
         }
     )

@@ -36,8 +36,10 @@ import com.vaishnavkk.volix.BuildConfig
 import com.vaishnavkk.volix.data.LottieFileManager
 import com.vaishnavkk.volix.data.WebLottieResult
 import com.vaishnavkk.volix.data.model.EdgeSide
+import com.vaishnavkk.volix.data.model.HandleThickness
 import com.vaishnavkk.volix.data.model.HudMode
 import com.vaishnavkk.volix.data.model.LottiePreset
+import com.vaishnavkk.volix.data.model.SwipePosition
 import com.vaishnavkk.volix.service.logic.OrientationPositionCalculator
 import com.vaishnavkk.volix.ui.components.BehaviorSettingsCard
 import com.vaishnavkk.volix.ui.components.LottiePreviewCard
@@ -58,6 +60,9 @@ fun MainScreen(
     onPreviewLiveHud: () -> Unit,
     onPreviewProgressChange: (Float) -> Unit,
     onHudModeChange: (HudMode) -> Unit,
+    onSwipePositionChange: (SwipePosition) -> Unit,
+    onHandleThicknessChange: (HandleThickness) -> Unit,
+    onShowSoundSpriteChange: (Boolean) -> Unit,
     onEdgeSideChange: (EdgeSide) -> Unit,
     onHandleOpacityChange: (Float) -> Unit,
     onHandleColorChange: (Long) -> Unit,
@@ -250,6 +255,8 @@ fun MainScreen(
                     hudShape = previewHudShape,
                     hudMode = settings.hudMode,
                     onHudModeChange = onHudModeChange,
+                    showSoundSprite = settings.showSoundSprite,
+                    onShowSoundSpriteChange = onShowSoundSpriteChange,
                     useMaterialYouTint = settings.useMaterialYouTint,
                     onUseMaterialYouTintChange = onUseMaterialYouTintChange,
                     progress = uiState.previewProgress,
@@ -275,10 +282,14 @@ fun MainScreen(
                     edgeSide = settings.edgeSide,
                     hudMode = settings.hudMode,
                     hudShape = previewHudShape,
+                    swipePosition = settings.swipePosition,
+                    handleThickness = settings.handleThickness,
                     handleOpacity = settings.handleOpacity,
                     handleColorArgb = settings.handleColorArgb,
                     sensitivity = settings.sensitivity,
                     onEdgeSideChange = onEdgeSideChange,
+                    onSwipePositionChange = onSwipePositionChange,
+                    onHandleThicknessChange = onHandleThicknessChange,
                     onHandleOpacityChange = onHandleOpacityChange,
                     onHandleColorChange = onHandleColorChange,
                     onSensitivityChange = onSensitivityChange

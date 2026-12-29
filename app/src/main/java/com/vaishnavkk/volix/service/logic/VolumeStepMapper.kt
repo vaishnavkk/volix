@@ -80,12 +80,13 @@ object VolumeStepMapper {
     ): MappedVolume {
         val safeMin = minVolume.coerceAtMost(maxVolume)
         val safeMax = maxVolume.coerceAtLeast(safeMin)
-        val safeRange = travelRangePx.coerceAtLeast(1f)
-        val safeSensitivity = sensitivity.coerceIn(0.1f, 5f)
+        val safeAnchor = if (anchorProgress.isFinite()) anchorProgress.coerceIn(0f, 1f) else 0f
+        val safeRange = if (travelRangePx.isFinite()) travelRangePx.coerceAtLeast(1f) else 1f
+        val safeSensitivity = if (sensitivity.isFinite()) sensitivity.coerceIn(0.1f, 5f) else 1f
 
         val rawAxisDelta = when (edgeSide) {
-            EdgeSide.LEFT, EdgeSide.RIGHT -> deltaY
-            EdgeSide.TOP, EdgeSide.BOTTOM -> deltaX
+            EdgeSide.LEFT, EdgeSide.RIGHT -> if (deltaY.isFinite()) deltaY else 0f
+            EdgeSide.TOP, EdgeSide.BOTTOM -> if (deltaX.isFinite()) deltaX else 0f
         }
         val positiveIncreases = increaseOnPositiveDelta ?: when (edgeSide) {
             EdgeSide.LEFT, EdgeSide.RIGHT -> false
@@ -94,7 +95,7 @@ object VolumeStepMapper {
         val directionalDelta = if (positiveIncreases) rawAxisDelta else -rawAxisDelta
 
         val normalizedDelta = (directionalDelta * safeSensitivity) / safeRange
-        val progress = (anchorProgress + normalizedDelta).coerceIn(0f, 1f)
+        val progress = (safeAnchor + normalizedDelta).let { if (it.isFinite()) it.coerceIn(0f, 1f) else safeAnchor }
         val step = progressToStep(progress, safeMin, safeMax)
         return MappedVolume(progress = progress, step = step)
     }
@@ -109,6 +110,7 @@ object VolumeStepMapper {
         val safeMax = maxVolume.coerceAtLeast(safeMin)
         val span = safeMax - safeMin
         if (span == 0) return safeMin
-        return (safeMin + progress.coerceIn(0f, 1f) * span).roundToInt().coerceIn(safeMin, safeMax)
+        val safeProgress = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+        return (safeMin + safeProgress * span).roundToInt().coerceIn(safeMin, safeMax)
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -65,8 +66,15 @@ fun PermissionBannerCard(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onErrorContainer
                     )
-                    Button(onClick = onRequestOverlayPermission) {
-                        Text("Grant Overlay Access")
+                    Button(
+                        onClick = onRequestOverlayPermission,
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.heightIn(min = 46.dp)
+                    ) {
+                        Text(
+                            text = "Grant Overlay Access",
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        )
                     }
                 }
             }
@@ -75,7 +83,7 @@ fun PermissionBannerCard(
         if (hasOverlayPermission && !hasNotificationPermission) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer
                 )
@@ -83,9 +91,9 @@ fun PermissionBannerCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         modifier = Modifier.weight(1f),
@@ -104,14 +112,18 @@ fun PermissionBannerCard(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                             Text(
-                                text = "Shows the silent pause button in your shade.",
+                                text = "Use the Pause button in the notification panel.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
                     }
-                    OutlinedButton(onClick = onRequestNotificationPermission) {
-                        Text("Allow")
+                    OutlinedButton(
+                        onClick = onRequestNotificationPermission,
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) {
+                        Text("Allow notifications")
                     }
                 }
             }

@@ -11,10 +11,12 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.vaishnavkk.volix.data.model.EdgeSide
+import com.vaishnavkk.volix.data.model.HandleThickness
 import com.vaishnavkk.volix.data.model.HudMode
 import com.vaishnavkk.volix.data.model.LottiePreset
 import com.vaishnavkk.volix.data.model.OverlaySettings
 import com.vaishnavkk.volix.data.model.PresetSource
+import com.vaishnavkk.volix.data.model.SwipePosition
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -55,6 +57,18 @@ class SettingsRepository(context: Context) {
 
     suspend fun setHudMode(mode: HudMode) {
         dataStore.edit { it[Keys.HUD_MODE] = mode.name }
+    }
+
+    suspend fun setSwipePosition(position: SwipePosition) {
+        dataStore.edit { it[Keys.SWIPE_POSITION] = position.name }
+    }
+
+    suspend fun setHandleThickness(thickness: HandleThickness) {
+        dataStore.edit { it[Keys.HANDLE_THICKNESS] = thickness.name }
+    }
+
+    suspend fun setShowSoundSprite(enabled: Boolean) {
+        dataStore.edit { it[Keys.SHOW_SOUND_SPRITE] = enabled }
     }
 
     suspend fun setHandleOpacity(opacity: Float) {
@@ -145,10 +159,23 @@ class SettingsRepository(context: Context) {
             ?.let { name -> HudMode.entries.firstOrNull { it.name == name } }
             ?: HudMode.STANDARD
 
+        val rawSwipePos = this[Keys.SWIPE_POSITION]
+        val swipePosition = rawSwipePos
+            ?.let { name -> SwipePosition.entries.firstOrNull { it.name == name } }
+            ?: SwipePosition.CENTER
+
+        val rawThickness = this[Keys.HANDLE_THICKNESS]
+        val handleThickness = rawThickness
+            ?.let { name -> HandleThickness.entries.firstOrNull { it.name == name } }
+            ?: HandleThickness.STANDARD
+
         return OverlaySettings(
             serviceEnabled = this[Keys.SERVICE_ENABLED] ?: false,
             edgeSide = edgeSide,
             hudMode = hudMode,
+            swipePosition = swipePosition,
+            handleThickness = handleThickness,
+            showSoundSprite = this[Keys.SHOW_SOUND_SPRITE] ?: false,
             handleOpacity = this[Keys.HANDLE_OPACITY] ?: 0.35f,
             handleColorArgb = this[Keys.HANDLE_COLOR_ARGB] ?: 0xFF6B5CE7L,
             sensitivity = this[Keys.SENSITIVITY] ?: 1.0f,
@@ -204,6 +231,9 @@ class SettingsRepository(context: Context) {
         val SERVICE_ENABLED = booleanPreferencesKey("service_enabled")
         val EDGE_SIDE = stringPreferencesKey("edge_side")
         val HUD_MODE = stringPreferencesKey("hud_mode")
+        val SWIPE_POSITION = stringPreferencesKey("swipe_position")
+        val HANDLE_THICKNESS = stringPreferencesKey("handle_thickness")
+        val SHOW_SOUND_SPRITE = booleanPreferencesKey("show_sound_sprite")
         val HANDLE_OPACITY = floatPreferencesKey("handle_opacity")
         val HANDLE_COLOR_ARGB = longPreferencesKey("handle_color_argb")
         val SENSITIVITY = floatPreferencesKey("sensitivity")

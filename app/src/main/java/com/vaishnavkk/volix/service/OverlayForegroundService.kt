@@ -292,7 +292,12 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
         stateController.onConfigUpdated(mode, effective.edgeSide, rotation)
 
         if (!isHandleAttached) {
-            val rect = layoutManager.computeHandleRect(mode, effective.edgeSide)
+            val rect = layoutManager.computeHandleRect(
+                mode = mode,
+                edgeSide = effective.edgeSide,
+                swipePosition = currentSettings.swipePosition,
+                handleThickness = currentSettings.handleThickness
+            )
             val params = layoutManager.createHandleLayoutParams(rect)
             val listener = View.OnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
                 if (v.visibility == View.VISIBLE) {
@@ -320,10 +325,17 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
         val hudShape = OrientationPositionCalculator.resolveHudShape(source, effective.barRotationDegrees)
         val contentRotation = OrientationPositionCalculator.resolveContentRotationDegrees(source, effective.barRotationDegrees)
         hudOverlay.attach(
-            initialRect = layoutManager.computeHudRect(mode, effective.edgeSide, hudShape),
+            initialRect = layoutManager.computeHudRect(
+                mode = mode,
+                edgeSide = effective.edgeSide,
+                hudShape = hudShape,
+                swipePosition = currentSettings.swipePosition,
+                includeSoundSprite = currentSettings.showSoundSprite
+            ),
             initialShape = hudShape,
             initialContentRotationDegrees = contentRotation,
-            initialMode = mode
+            initialMode = mode,
+            initialShowSoundSprite = currentSettings.showSoundSprite
         )
         hudOverlay.applyPresetAndTint(
             preset = currentSettings.activePreset,
@@ -344,7 +356,12 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
         val view = handleView
         val params = handleParams
         if (view != null && params != null && isHandleAttached) {
-            val handleRect = layoutManager.computeHandleRect(mode, effective.edgeSide)
+            val handleRect = layoutManager.computeHandleRect(
+                mode = mode,
+                edgeSide = effective.edgeSide,
+                swipePosition = currentSettings.swipePosition,
+                handleThickness = currentSettings.handleThickness
+            )
             layoutManager.updateLayoutParams(params, handleRect)
             styleHandleView(view)
             view.visibility = View.VISIBLE
@@ -362,10 +379,17 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
         val hudShape = OrientationPositionCalculator.resolveHudShape(source, effective.barRotationDegrees)
         val contentRotation = OrientationPositionCalculator.resolveContentRotationDegrees(source, effective.barRotationDegrees)
         hudOverlay.updateLayout(
-            rect = layoutManager.computeHudRect(mode, effective.edgeSide, hudShape),
+            rect = layoutManager.computeHudRect(
+                mode = mode,
+                edgeSide = effective.edgeSide,
+                hudShape = hudShape,
+                swipePosition = currentSettings.swipePosition,
+                includeSoundSprite = currentSettings.showSoundSprite
+            ),
             shape = hudShape,
             contentRotationDegrees = contentRotation,
-            mode = mode
+            mode = mode,
+            showSoundSprite = currentSettings.showSoundSprite
         )
     }
 
@@ -380,7 +404,7 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
         )
         val mode = currentSettings.hudMode
         val cornerPx = (minOf(
-            OrientationPositionCalculator.handleThicknessDp(mode),
+            OrientationPositionCalculator.handleThicknessDp(mode, currentSettings.handleThickness),
             OrientationPositionCalculator.handleLengthDp(mode)
         ) * layoutManager.density) / 2f
         view.background = GradientDrawable().apply {

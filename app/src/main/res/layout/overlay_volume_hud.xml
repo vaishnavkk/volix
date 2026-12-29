@@ -1,61 +1,81 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.vaishnavkk.volix.service.PillGlassContainer xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/hud_container"
+    android:id="@+id/hud_root_wrapper"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:gravity="center"
+    android:gravity="center_horizontal|bottom"
     android:orientation="vertical"
-    android:padding="6dp">
+    android:background="@android:color/transparent"
+    android:clipChildren="false"
+    android:clipToPadding="false">
 
-    <TextView
-        android:id="@+id/hud_stream_label"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:ellipsize="none"
-        android:includeFontPadding="false"
-        android:letterSpacing="0.06"
-        android:maxLines="1"
-        android:shadowColor="#99000000"
-        android:shadowDx="0"
-        android:shadowDy="1"
-        android:shadowRadius="3"
-        android:text="@string/stream_media"
-        android:textColor="#F2F6FF"
-        android:textSize="9sp"
-        android:textStyle="bold" />
+    <com.vaishnavkk.volix.service.SoundSpriteView
+        android:id="@+id/hud_sound_sprite"
+        android:layout_width="34dp"
+        android:layout_height="28dp"
+        android:layout_marginBottom="6dp"
+        android:visibility="gone"
+        android:importantForAccessibility="no" />
 
-    <FrameLayout
-        android:id="@+id/hud_lottie_slot"
+    <com.vaishnavkk.volix.service.PillGlassContainer
+        android:id="@+id/hud_container"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:layout_marginVertical="3dp">
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="6dp">
 
-        <com.airbnb.lottie.LottieAnimationView
-            android:id="@+id/hud_lottie_view"
+        <TextView
+            android:id="@+id/hud_stream_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="none"
+            android:includeFontPadding="false"
+            android:letterSpacing="0.06"
+            android:maxLines="1"
+            android:shadowColor="#99000000"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="3"
+            android:text="@string/stream_media"
+            android:textColor="#F2F6FF"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
+        <FrameLayout
+            android:id="@+id/hud_lottie_slot"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:layout_gravity="center"
-            android:scaleType="fitCenter"
-            app:lottie_autoPlay="false"
-            app:lottie_loop="false" />
-    </FrameLayout>
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginVertical="3dp">
 
-    <TextView
-        android:id="@+id/hud_volume_text"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:ellipsize="none"
-        android:fontFeatureSettings="tnum"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:shadowColor="#CC000000"
-        android:shadowDx="0"
-        android:shadowDy="1"
-        android:shadowRadius="4"
-        android:text="@string/default_volume_percent"
-        android:textColor="#FFFFFFFF"
-        android:textSize="12sp"
-        android:textStyle="bold" />
-</com.vaishnavkk.volix.service.PillGlassContainer>
+            <com.airbnb.lottie.LottieAnimationView
+                android:id="@+id/hud_lottie_view"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_gravity="center"
+                android:scaleType="fitCenter"
+                app:lottie_autoPlay="false"
+                app:lottie_loop="false" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/hud_volume_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="none"
+            android:fontFeatureSettings="tnum"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:shadowColor="#CC000000"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="4"
+            android:text="@string/default_volume_percent"
+            android:textColor="#FFFFFFFF"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </com.vaishnavkk.volix.service.PillGlassContainer>
+</LinearLayout>
