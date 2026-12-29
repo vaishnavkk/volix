@@ -1,8 +1,7 @@
 package com.vaishnavkk.volix.service.logic
 
 import com.vaishnavkk.volix.data.model.EdgeSide
-import com.vaishnavkk.volix.data.model.HudPosition
-import com.vaishnavkk.volix.data.model.OrientationProfile
+import com.vaishnavkk.volix.data.model.HudMode
 import com.vaishnavkk.volix.data.model.PresetSource
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -15,14 +14,20 @@ enum class HudShape {
 
 enum class DisplayRotation {
     ROTATION_0,   // Upright portrait
-    ROTATION_90,  // Phone rotated 90° counter-clockwise (camera on left)
+    ROTATION_90,  // Landscape (camera on left)
     ROTATION_180, // Upside-down portrait
-    ROTATION_270  // Phone rotated 90° clockwise (camera on right)
+    ROTATION_270  // Landscape (camera on right)
+}
+
+enum class OverlayAnchor {
+    START_CENTER_VERTICAL,
+    END_CENTER_VERTICAL,
+    TOP_CENTER_HORIZONTAL,
+    BOTTOM_CENTER_HORIZONTAL
 }
 
 data class EffectiveEdgeLayout(
     val edgeSide: EdgeSide,
-    val positionPercent: Float,
     val barRotationDegrees: Float,
     val increaseOnPositiveDelta: Boolean,
     val isLandscape: Boolean
@@ -41,394 +46,262 @@ data class ScreenBounds(
 }
 
 data class OverlayRect(
-    val x: Int,
-    val y: Int,
+    val anchor: OverlayAnchor,
+    val offsetX: Int,
+    val offsetY: Int,
     val width: Int,
     val height: Int
 )
 
 /**
- * Pure Kotlin layout calculator for the edge trigger handle, rigid-body screen rotation,
- * Android 10+ system gesture exclusion rect (capped at 200dp height), and the floating bar.
+ * Pure Kotlin layout calculator computing tight, zero-dead-padding WindowManager bounds
+ * solely from [HudMode] (Compact / Standard), selected edge (Left / Right), and [DisplayRotation].
  */
 object OrientationPositionCalculator {
 
     const val MAX_EXCLUSION_HEIGHT_DP = 200f
-    private const val HUD_EDGE_MARGIN_DP = 20f
 
-    private const val VERTICAL_BAR_WIDTH_RATIO = 0.64f
-    private const val VERTICAL_BAR_HEIGHT_RATIO = 1.50f
-    private const val MIN_VERTICAL_BAR_WIDTH_DP = 88f
+    // Tight Compact mode dimensions
+    const val COMPACT_HANDLE_LENGTH_DP = 120f
+    const val COMPACT_HANDLE_THICKNESS_DP = 16f
+    const val COMPACT_BAR_THICKNESS_DP = 56f
+    const val COMPACT_BAR_LENGTH_DP = 178f
+    const val COMPACT_SQUARE_DP = 96f
+    const val COMPACT_EDGE_GAP_DP = 10f
 
-    private const val HORIZONTAL_BAR_WIDTH_RATIO = 1.65f
-    private const val HORIZONTAL_BAR_HEIGHT_RATIO = 0.60f
-    private const val MIN_HORIZONTAL_BAR_HEIGHT_DP = 76f
+    // Comfortable One UI-inspired Standard mode dimensions
+    const val STANDARD_HANDLE_LENGTH_DP = 156f
+    const val STANDARD_HANDLE_THICKNESS_DP = 22f
+    const val STANDARD_BAR_THICKNESS_DP = 76f
+    const val STANDARD_BAR_LENGTH_DP = 228f
+    const val STANDARD_SQUARE_DP = 128f
+    const val STANDARD_EDGE_GAP_DP = 14f
 
     /**
-     * Maps the user's single portrait edge preference onto the active physical screen edge
-     * as the device rotates clockwise or counter-clockwise.
+     * Maps the user's Left / Right edge choice across all four display rotations.
      *
-     * In landscape ([DisplayRotation.ROTATION_90] and [DisplayRotation.ROTATION_270]),
-     * the slider handle is always centered along its edge (`positionPercent = 0.5f`).
+     * In both landscape rotations ([DisplayRotation.ROTATION_90] and [DisplayRotation.ROTATION_270]),
+     * the liquid bar rotates 90° clockwise (`barRotationDegrees = 90f`), filling left-to-right so
+     * swiping right (`+dx`) increases volume. The speaker icon always stays upright (`0f`).
      */
     fun resolvePhysicalEdgeLayout(
         userEdgeSide: EdgeSide,
-        userPositionPercent: Float,
         rotation: DisplayRotation
     ): EffectiveEdgeLayout {
-        val clampedPos = userPositionPercent.coerceIn(0f, 1f)
+        val baseSide = if (userEdgeSide == EdgeSide.LEFT) EdgeSide.LEFT else EdgeSide.RIGHT
         return when (rotation) {
-            DisplayRotation.ROTATION_0 -> when (userEdgeSide) {
-                EdgeSide.RIGHT -> EffectiveEdgeLayout(
-                    edgeSide = EdgeSide.RIGHT,
-                    positionPercent = clampedPos,
-                    barRotationDegrees = 0f,
-                    increaseOnPositiveDelta = false,
-                    isLandscape = false
-                )
+            DisplayRotation.ROTATION_0 -> EffectiveEdgeLayout(
+                edgeSide = baseSide,
+                barRotationDegrees = 0f,
+                increaseOnPositiveDelta = false, // swipe UP increases volume
+                isLandscape = false
+            )
 
-                EdgeSide.LEFT -> EffectiveEdgeLayout(
-                    edgeSide = EdgeSide.LEFT,
-                    positionPercent = clampedPos,
-                    barRotationDegrees = 0f,
-                    increaseOnPositiveDelta = false,
-                    isLandscape = false
-                )
+            DisplayRotation.ROTATION_180 -> EffectiveEdgeLayout(
+                edgeSide = if (baseSide == EdgeSide.RIGHT) EdgeSide.LEFT else EdgeSide.RIGHT,
+                barRotationDegrees = 180f,
+                increaseOnPositiveDelta = true, // swipe DOWN increases volume
+                isLandscape = false
+            )
 
-                EdgeSide.TOP -> EffectiveEdgeLayout(
-                    edgeSide = EdgeSide.TOP,
-                    positionPercent = clampedPos,
-                    barRotationDegrees = 90f,
-                    increaseOnPositiveDelta = true,
-                    isLandscape = false
-                )
+            // Landscape (camera on left): RIGHT edge -> TOP, LEFT edge -> BOTTOM
+            DisplayRotation.ROTATION_90 -> EffectiveEdgeLayout(
+                edgeSide = if (baseSide == EdgeSide.RIGHT) EdgeSide.TOP else EdgeSide.BOTTOM,
+                barRotationDegrees = 90f,
+                increaseOnPositiveDelta = true, // swipe RIGHT increases along 90° CW bar
+                isLandscape = true
+            )
 
-                EdgeSide.BOTTOM -> EffectiveEdgeLayout(
-                    edgeSide = EdgeSide.BOTTOM,
-                    positionPercent = clampedPos,
-                    barRotationDegrees = 90f,
-                    increaseOnPositiveDelta = true,
-                    isLandscape = false
-                )
-            }
-
-            // Phone rotated 90° clockwise (top/camera on RIGHT of screen)
-            DisplayRotation.ROTATION_270 -> when (userEdgeSide) {
-                EdgeSide.RIGHT -> EffectiveEdgeLayout(
-                    edgeSide = EdgeSide.BOTTOM,
-                    positionPercent = 0.5f,
-                    barRotationDegrees = 90f,
-                    increaseOnPositiveDelta = true,
-                    isLandscape = true
-                )
-
-                EdgeSide.LEFT -> EffectiveEdgeLayout(
-                    edgeSide = EdgeSide.TOP,
-                    positionPercent = 0.5f,
-                    barRotationDegrees = 90f,
-                    increaseOnPositiveDelta = true,
-                    isLandscape = true
-                )
-
-                EdgeSide.TOP -> EffectiveEdgeLayout(
-                    edgeSide = EdgeSide.RIGHT,
-                    positionPercent = 0.5f,
-                    barRotationDegrees = 180f,
-                    increaseOnPositiveDelta = true,
-                    isLandscape = true
-                )
-
-                EdgeSide.BOTTOM -> EffectiveEdgeLayout(
-                    edgeSide = EdgeSide.LEFT,
-                    positionPercent = 0.5f,
-                    barRotationDegrees = 180f,
-                    increaseOnPositiveDelta = true,
-                    isLandscape = true
-                )
-            }
-
-            // Phone rotated 90° counter-clockwise (top/camera on LEFT of screen)
-            DisplayRotation.ROTATION_90 -> when (userEdgeSide) {
-                EdgeSide.RIGHT -> EffectiveEdgeLayout(
-                    edgeSide = EdgeSide.TOP,
-                    positionPercent = 0.5f,
-                    barRotationDegrees = -90f,
-                    increaseOnPositiveDelta = false,
-                    isLandscape = true
-                )
-
-                EdgeSide.LEFT -> EffectiveEdgeLayout(
-                    edgeSide = EdgeSide.BOTTOM,
-                    positionPercent = 0.5f,
-                    barRotationDegrees = -90f,
-                    increaseOnPositiveDelta = false,
-                    isLandscape = true
-                )
-
-                EdgeSide.TOP -> EffectiveEdgeLayout(
-                    edgeSide = EdgeSide.LEFT,
-                    positionPercent = 0.5f,
-                    barRotationDegrees = 0f,
-                    increaseOnPositiveDelta = false,
-                    isLandscape = true
-                )
-
-                EdgeSide.BOTTOM -> EffectiveEdgeLayout(
-                    edgeSide = EdgeSide.RIGHT,
-                    positionPercent = 0.5f,
-                    barRotationDegrees = 0f,
-                    increaseOnPositiveDelta = false,
-                    isLandscape = true
-                )
-            }
-
-            // Upside-down portrait
-            DisplayRotation.ROTATION_180 -> when (userEdgeSide) {
-                EdgeSide.RIGHT -> EffectiveEdgeLayout(
-                    edgeSide = EdgeSide.LEFT,
-                    positionPercent = 1f - clampedPos,
-                    barRotationDegrees = 180f,
-                    increaseOnPositiveDelta = true,
-                    isLandscape = false
-                )
-
-                EdgeSide.LEFT -> EffectiveEdgeLayout(
-                    edgeSide = EdgeSide.RIGHT,
-                    positionPercent = 1f - clampedPos,
-                    barRotationDegrees = 180f,
-                    increaseOnPositiveDelta = true,
-                    isLandscape = false
-                )
-
-                EdgeSide.TOP -> EffectiveEdgeLayout(
-                    edgeSide = EdgeSide.BOTTOM,
-                    positionPercent = 1f - clampedPos,
-                    barRotationDegrees = -90f,
-                    increaseOnPositiveDelta = false,
-                    isLandscape = false
-                )
-
-                EdgeSide.BOTTOM -> EffectiveEdgeLayout(
-                    edgeSide = EdgeSide.TOP,
-                    positionPercent = 1f - clampedPos,
-                    barRotationDegrees = -90f,
-                    increaseOnPositiveDelta = false,
-                    isLandscape = false
-                )
-            }
+            // Landscape (camera on right): RIGHT edge -> BOTTOM, LEFT edge -> TOP
+            DisplayRotation.ROTATION_270 -> EffectiveEdgeLayout(
+                edgeSide = if (baseSide == EdgeSide.RIGHT) EdgeSide.BOTTOM else EdgeSide.TOP,
+                barRotationDegrees = 90f,
+                increaseOnPositiveDelta = true, // swipe RIGHT increases along 90° CW bar
+                isLandscape = true
+            )
         }
     }
 
     fun resolveHudShape(
         presetSource: PresetSource,
-        isLandscape: Boolean,
-        edgeSide: EdgeSide
-    ): HudShape {
-        return when (presetSource) {
-            PresetSource.BUNDLED_LIQUID_BAR -> {
-                if (edgeSide == EdgeSide.TOP || edgeSide == EdgeSide.BOTTOM) {
-                    HudShape.HORIZONTAL_BAR
-                } else {
-                    HudShape.VERTICAL_BAR
-                }
-            }
-
-            PresetSource.BUNDLED_SPEAKER,
-            PresetSource.CUSTOM -> HudShape.SQUARE
-        }
-    }
-
-    fun resolveHudShapeForRotation(
-        presetSource: PresetSource,
         barRotationDegrees: Float
-    ): HudShape {
-        return when (presetSource) {
-            PresetSource.BUNDLED_LIQUID_BAR -> {
-                val isHorizontal = abs(barRotationDegrees) == 90f
-                if (isHorizontal) HudShape.HORIZONTAL_BAR else HudShape.VERTICAL_BAR
-            }
+    ): HudShape = when (presetSource) {
+        PresetSource.BUNDLED_SPEAKER,
+        PresetSource.CUSTOM -> HudShape.SQUARE
 
-            PresetSource.BUNDLED_SPEAKER,
-            PresetSource.CUSTOM -> HudShape.SQUARE
-        }
-    }
-
-    fun calculateHandleRect(
-        bounds: ScreenBounds,
-        density: Float,
-        profile: OrientationProfile
-    ): OverlayRect {
-        val safeDensity = density.coerceAtLeast(0.5f)
-        val p = profile.sanitized()
-        val lengthPx = (p.handleLengthDp * safeDensity).roundToInt().coerceAtLeast(1)
-        val thicknessPx = (p.handleThicknessDp * safeDensity).roundToInt().coerceAtLeast(1)
-
-        return when (p.edgeSide) {
-            EdgeSide.LEFT -> {
-                val height = lengthPx.coerceAtMost(bounds.usableHeightPx)
-                val maxTravel = (bounds.usableHeightPx - height).coerceAtLeast(0)
-                val y = bounds.insetTopPx + (maxTravel * p.positionPercent).roundToInt()
-                OverlayRect(
-                    x = bounds.insetLeftPx,
-                    y = y,
-                    width = thicknessPx.coerceAtMost(bounds.usableWidthPx),
-                    height = height
-                )
-            }
-
-            EdgeSide.RIGHT -> {
-                val width = thicknessPx.coerceAtMost(bounds.usableWidthPx)
-                val height = lengthPx.coerceAtMost(bounds.usableHeightPx)
-                val maxTravel = (bounds.usableHeightPx - height).coerceAtLeast(0)
-                val y = bounds.insetTopPx + (maxTravel * p.positionPercent).roundToInt()
-                val x = (bounds.widthPx - bounds.insetRightPx - width).coerceAtLeast(bounds.insetLeftPx)
-                OverlayRect(
-                    x = x,
-                    y = y,
-                    width = width,
-                    height = height
-                )
-            }
-
-            EdgeSide.TOP -> {
-                val width = lengthPx.coerceAtMost(bounds.usableWidthPx)
-                val height = thicknessPx.coerceAtMost(bounds.usableHeightPx)
-                val maxTravel = (bounds.usableWidthPx - width).coerceAtLeast(0)
-                val x = bounds.insetLeftPx + (maxTravel * p.positionPercent).roundToInt()
-                OverlayRect(
-                    x = x,
-                    y = bounds.insetTopPx,
-                    width = width,
-                    height = height
-                )
-            }
-
-            EdgeSide.BOTTOM -> {
-                val width = lengthPx.coerceAtMost(bounds.usableWidthPx)
-                val height = thicknessPx.coerceAtMost(bounds.usableHeightPx)
-                val maxTravel = (bounds.usableWidthPx - width).coerceAtLeast(0)
-                val x = bounds.insetLeftPx + (maxTravel * p.positionPercent).roundToInt()
-                val y = (bounds.heightPx - bounds.insetBottomPx - height).coerceAtLeast(bounds.insetTopPx)
-                OverlayRect(
-                    x = x,
-                    y = y,
-                    width = width,
-                    height = height
-                )
-            }
+        PresetSource.BUNDLED_WAVE,
+        PresetSource.BUNDLED_SOUND_ASSISTANT,
+        PresetSource.BUNDLED_LIQUID_BAR,
+        PresetSource.BUNDLED_EQUALIZER,
+        PresetSource.BUNDLED_NEON_PILL -> {
+            if (abs(barRotationDegrees) == 90f) HudShape.HORIZONTAL_BAR else HudShape.VERTICAL_BAR
         }
     }
 
     /**
-     * Returns a view-local exclusion rectangle whose height never exceeds Android's
-     * 200dp per-edge system gesture exclusion cap.
+     * Speaker and custom animations always stay upright (0°); bar presets rotate with the screen.
+     */
+    fun resolveContentRotationDegrees(
+        presetSource: PresetSource,
+        barRotationDegrees: Float
+    ): Float = when (presetSource) {
+        PresetSource.BUNDLED_SPEAKER,
+        PresetSource.CUSTOM -> 0f
+        else -> barRotationDegrees
+    }
+
+    fun handleThicknessDp(mode: HudMode): Float =
+        if (mode == HudMode.COMPACT) COMPACT_HANDLE_THICKNESS_DP else STANDARD_HANDLE_THICKNESS_DP
+
+    fun handleLengthDp(mode: HudMode): Float =
+        if (mode == HudMode.COMPACT) COMPACT_HANDLE_LENGTH_DP else STANDARD_HANDLE_LENGTH_DP
+
+    fun calculateHandleRect(
+        bounds: ScreenBounds,
+        density: Float,
+        mode: HudMode,
+        edgeSide: EdgeSide
+    ): OverlayRect {
+        val safeDensity = density.coerceAtLeast(0.5f)
+        val lengthPx = (handleLengthDp(mode) * safeDensity).roundToInt().coerceAtLeast(1)
+        val thicknessPx = (handleThicknessDp(mode) * safeDensity).roundToInt().coerceAtLeast(1)
+        val centerOffsetY = (bounds.insetTopPx - bounds.insetBottomPx) / 2
+        val centerOffsetX = (bounds.insetLeftPx - bounds.insetRightPx) / 2
+
+        return when (edgeSide) {
+            EdgeSide.LEFT -> OverlayRect(
+                anchor = OverlayAnchor.START_CENTER_VERTICAL,
+                offsetX = bounds.insetLeftPx,
+                offsetY = centerOffsetY,
+                width = thicknessPx.coerceAtMost(bounds.usableWidthPx),
+                height = lengthPx.coerceAtMost(bounds.usableHeightPx)
+            )
+
+            EdgeSide.RIGHT -> OverlayRect(
+                anchor = OverlayAnchor.END_CENTER_VERTICAL,
+                offsetX = bounds.insetRightPx,
+                offsetY = centerOffsetY,
+                width = thicknessPx.coerceAtMost(bounds.usableWidthPx),
+                height = lengthPx.coerceAtMost(bounds.usableHeightPx)
+            )
+
+            EdgeSide.TOP -> OverlayRect(
+                anchor = OverlayAnchor.TOP_CENTER_HORIZONTAL,
+                offsetX = centerOffsetX,
+                offsetY = bounds.insetTopPx,
+                width = lengthPx.coerceAtMost(bounds.usableWidthPx),
+                height = thicknessPx.coerceAtMost(bounds.usableHeightPx)
+            )
+
+            EdgeSide.BOTTOM -> OverlayRect(
+                anchor = OverlayAnchor.BOTTOM_CENTER_HORIZONTAL,
+                offsetX = centerOffsetX,
+                offsetY = bounds.insetBottomPx,
+                width = lengthPx.coerceAtMost(bounds.usableWidthPx),
+                height = thicknessPx.coerceAtMost(bounds.usableHeightPx)
+            )
+        }
+    }
+
+    /**
+     * Computes tight WindowManager bounds pinned near the active physical edge so the
+     * floating glass pill never reserves dead transparent touch-blocking padding.
+     */
+    fun calculateHudRect(
+        bounds: ScreenBounds,
+        density: Float,
+        mode: HudMode,
+        edgeSide: EdgeSide,
+        hudShape: HudShape
+    ): OverlayRect {
+        val safeDensity = density.coerceAtLeast(0.5f)
+        val isCompact = mode == HudMode.COMPACT
+        val barThick = (if (isCompact) COMPACT_BAR_THICKNESS_DP else STANDARD_BAR_THICKNESS_DP) * safeDensity
+        val barLen = (if (isCompact) COMPACT_BAR_LENGTH_DP else STANDARD_BAR_LENGTH_DP) * safeDensity
+        val square = (if (isCompact) COMPACT_SQUARE_DP else STANDARD_SQUARE_DP) * safeDensity
+        val edgeGap = ((if (isCompact) COMPACT_EDGE_GAP_DP else STANDARD_EDGE_GAP_DP) * safeDensity).roundToInt()
+
+        val (desiredW, desiredH) = when (hudShape) {
+            HudShape.VERTICAL_BAR -> barThick.roundToInt() to barLen.roundToInt()
+            HudShape.HORIZONTAL_BAR -> barLen.roundToInt() to barThick.roundToInt()
+            HudShape.SQUARE -> square.roundToInt() to square.roundToInt()
+        }
+
+        val hudWidth = desiredW.coerceIn(1, bounds.usableWidthPx)
+        val hudHeight = desiredH.coerceIn(1, bounds.usableHeightPx)
+        val centerOffsetY = (bounds.insetTopPx - bounds.insetBottomPx) / 2
+        val centerOffsetX = (bounds.insetLeftPx - bounds.insetRightPx) / 2
+
+        return when (edgeSide) {
+            EdgeSide.LEFT -> OverlayRect(
+                anchor = OverlayAnchor.START_CENTER_VERTICAL,
+                offsetX = (bounds.insetLeftPx + edgeGap)
+                    .coerceAtMost((bounds.widthPx - bounds.insetRightPx - hudWidth).coerceAtLeast(0)),
+                offsetY = centerOffsetY,
+                width = hudWidth,
+                height = hudHeight
+            )
+
+            EdgeSide.RIGHT -> OverlayRect(
+                anchor = OverlayAnchor.END_CENTER_VERTICAL,
+                offsetX = (bounds.insetRightPx + edgeGap)
+                    .coerceAtMost((bounds.widthPx - bounds.insetLeftPx - hudWidth).coerceAtLeast(0)),
+                offsetY = centerOffsetY,
+                width = hudWidth,
+                height = hudHeight
+            )
+
+            EdgeSide.TOP -> OverlayRect(
+                anchor = OverlayAnchor.TOP_CENTER_HORIZONTAL,
+                offsetX = centerOffsetX,
+                offsetY = (bounds.insetTopPx + edgeGap)
+                    .coerceAtMost((bounds.heightPx - bounds.insetBottomPx - hudHeight).coerceAtLeast(0)),
+                width = hudWidth,
+                height = hudHeight
+            )
+
+            EdgeSide.BOTTOM -> OverlayRect(
+                anchor = OverlayAnchor.BOTTOM_CENTER_HORIZONTAL,
+                offsetX = centerOffsetX,
+                offsetY = (bounds.insetBottomPx + edgeGap)
+                    .coerceAtMost((bounds.heightPx - bounds.insetTopPx - hudHeight).coerceAtLeast(0)),
+                width = hudWidth,
+                height = hudHeight
+            )
+        }
+    }
+
+    /**
+     * Returns a view-local exclusion rectangle capped at Android's 200dp per-edge
+     * system gesture exclusion limit.
      */
     fun calculateSystemGestureExclusionRect(
         handleWidthPx: Int,
         handleHeightPx: Int,
         density: Float
-    ): OverlayRect {
+    ): SimpleRect {
         val safeDensity = density.coerceAtLeast(0.5f)
         val safeW = handleWidthPx.coerceAtLeast(0)
         val safeH = handleHeightPx.coerceAtLeast(0)
         val maxExclusionPx = (MAX_EXCLUSION_HEIGHT_DP * safeDensity).roundToInt().coerceAtLeast(1)
 
         if (safeH <= maxExclusionPx) {
-            return OverlayRect(x = 0, y = 0, width = safeW, height = safeH)
+            return SimpleRect(x = 0, y = 0, width = safeW, height = safeH)
         }
 
         val topOffset = (safeH - maxExclusionPx) / 2
-        return OverlayRect(
+        return SimpleRect(
             x = 0,
             y = topOffset,
             width = safeW,
             height = maxExclusionPx
         )
     }
-
-    fun calculateHudRect(
-        bounds: ScreenBounds,
-        density: Float,
-        profile: OrientationProfile,
-        hudShape: HudShape = HudShape.SQUARE,
-        hudScale: Float = 1.0f
-    ): OverlayRect {
-        val safeDensity = density.coerceAtLeast(0.5f)
-        val safeScale = hudScale.coerceIn(
-            com.vaishnavkk.volix.data.model.OverlaySettings.MIN_HUD_SCALE,
-            com.vaishnavkk.volix.data.model.OverlaySettings.MAX_HUD_SCALE
-        )
-        val p = profile.sanitized()
-        val marginPx = (HUD_EDGE_MARGIN_DP * safeDensity).roundToInt()
-
-        val (baseW, baseH) = when (hudShape) {
-            HudShape.SQUARE -> {
-                val size = p.hudSizeDp * safeDensity
-                size to size
-            }
-
-            HudShape.VERTICAL_BAR -> {
-                val minW = MIN_VERTICAL_BAR_WIDTH_DP * safeDensity
-                val w = (p.hudSizeDp * VERTICAL_BAR_WIDTH_RATIO * safeDensity).coerceAtLeast(minW)
-                val h = p.hudSizeDp * VERTICAL_BAR_HEIGHT_RATIO * safeDensity
-                w to h
-            }
-
-            HudShape.HORIZONTAL_BAR -> {
-                val minH = MIN_HORIZONTAL_BAR_HEIGHT_DP * safeDensity
-                val w = p.hudSizeDp * HORIZONTAL_BAR_WIDTH_RATIO * safeDensity
-                val h = (p.hudSizeDp * HORIZONTAL_BAR_HEIGHT_RATIO * safeDensity).coerceAtLeast(minH)
-                w to h
-            }
-        }
-
-        val desiredW = (baseW * safeScale).roundToInt()
-        val desiredH = (baseH * safeScale).roundToInt()
-
-        val hudWidth = desiredW.coerceIn(1, bounds.usableWidthPx)
-        val hudHeight = desiredH.coerceIn(1, bounds.usableHeightPx)
-
-        val centerX = bounds.insetLeftPx + (bounds.usableWidthPx - hudWidth) / 2
-        val centerY = bounds.insetTopPx + (bounds.usableHeightPx - hudHeight) / 2
-        val minX = bounds.insetLeftPx
-        val maxX = (bounds.widthPx - bounds.insetRightPx - hudWidth).coerceAtLeast(minX)
-        val minY = bounds.insetTopPx
-        val maxY = (bounds.heightPx - bounds.insetBottomPx - hudHeight).coerceAtLeast(minY)
-
-        val (x, y) = when (p.hudPosition) {
-            HudPosition.CENTER -> centerX to centerY
-            HudPosition.TOP_CENTER -> centerX to (bounds.insetTopPx + marginPx).coerceIn(minY, maxY)
-            HudPosition.BOTTOM_CENTER -> centerX to (bounds.heightPx - bounds.insetBottomPx - hudHeight - marginPx).coerceIn(minY, maxY)
-            HudPosition.NEAR_EDGE -> {
-                val handle = calculateHandleRect(bounds, safeDensity, p)
-                when (p.edgeSide) {
-                    EdgeSide.LEFT -> {
-                        val hx = (handle.x + handle.width + marginPx).coerceIn(minX, maxX)
-                        val hy = (handle.y + (handle.height - hudHeight) / 2).coerceIn(minY, maxY)
-                        hx to hy
-                    }
-
-                    EdgeSide.RIGHT -> {
-                        val hx = (handle.x - hudWidth - marginPx).coerceIn(minX, maxX)
-                        val hy = (handle.y + (handle.height - hudHeight) / 2).coerceIn(minY, maxY)
-                        hx to hy
-                    }
-
-                    EdgeSide.TOP -> {
-                        val hx = (handle.x + (handle.width - hudWidth) / 2).coerceIn(minX, maxX)
-                        val hy = (handle.y + handle.height + marginPx).coerceIn(minY, maxY)
-                        hx to hy
-                    }
-
-                    EdgeSide.BOTTOM -> {
-                        val hx = (handle.x + (handle.width - hudWidth) / 2).coerceIn(minX, maxX)
-                        val hy = (handle.y - hudHeight - marginPx).coerceIn(minY, maxY)
-                        hx to hy
-                    }
-                }
-            }
-        }
-
-        return OverlayRect(x = x, y = y, width = hudWidth, height = hudHeight)
-    }
 }
+
+data class SimpleRect(
+    val x: Int,
+    val y: Int,
+    val width: Int,
+    val height: Int
+)

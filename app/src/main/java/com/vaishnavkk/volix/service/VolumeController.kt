@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
 import com.vaishnavkk.volix.data.model.AudioStreamType
@@ -16,14 +17,16 @@ import com.vaishnavkk.volix.service.logic.AudioStreamResolver
 import com.vaishnavkk.volix.service.logic.VolumeStepMapper
 
 /**
- * Resolves the target Android AudioManager stream, updates volume silently
- * (flags = 0 to suppress the stock Android volume panel), and emits crisp
- * VibrationEffect haptics that feel strong even on ERM vibration motors.
+ * Resolves the active Android AudioManager stream, applies integer volume steps silently
+ * (flags = 0), and emits crisp discrete haptic ticks via [VibratorManager] (API 31+) with
+ * [Vibrator] fallback (API 26–30), respecting system haptic settings and debouncing same-step calls.
  */
 class VolumeController(context: Context) {
 
-    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private val vibrator: Vibrator? = resolveVibrator(context)
+    private val appContext = context.applicationContext
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val vibrator: Vibrator? = resolveVibrator(appContext)
+    private var lastHapticStep: Int = INVALID_STEP
 
     fun captureSnapshot(autoDetectStream: Boolean): EdgeGestureHandler.VolumeSnapshot {
         val streamEnum = AudioStreamResolver.resolve(
@@ -46,10 +49,10 @@ class VolumeController(context: Context) {
         )
     }
 
-    /**
-     * Reads current normalized progress and [AudioStreamType] for an Android stream index
-     * received from VOLUME_CHANGED_ACTION broadcasts.
-     */
+    fun resetHapticDebounce(initialStep: Int = INVALID_STEP) {
+        lastHapticStep = initialStep
+    }
+
     fun readStreamProgress(androidStreamType: Int): Pair<AudioStreamType, Float> {
         val streamEnum = androidStreamType.toAudioStreamEnum()
         val minStep = getMinVolume(androidStreamType)
@@ -59,9 +62,8 @@ class VolumeController(context: Context) {
     }
 
     /**
-     * Applies [targetStep] with flags = 0 so Android does not display the stock volume panel.
-     * Fires [VibrationEffect.EFFECT_TICK] (with fallback) on integer step changes, and a
-     * stronger boundary pulse at min/max limits.
+     * Applies [targetStep] only when crossing an integer step boundary and emits one
+     * debounced discrete haptic tick when both app and system haptic settings allow it.
      */
     fun applyStep(
         streamType: Int,
@@ -80,26 +82,48 @@ class VolumeController(context: Context) {
             return false
         }
 
-        if (hapticsEnabled) {
-            val isBoundary = targetStep == minStep || targetStep == maxStep
-            performCrispHaptic(isBoundary, feedbackView)
+        if (hapticsEnabled && targetStep != lastHapticStep) {
+            lastHapticStep = targetStep
+            applyHapticOnStep(targetStep, minStep, maxStep, feedbackView)
         }
         return true
     }
 
-    private fun performCrispHaptic(isBoundary: Boolean, feedbackView: View?) {
+    private fun applyHapticOnStep(targetStep: Int, minStep: Int, maxStep: Int, feedbackView: View?) {
+        val isBoundary = targetStep == minStep || targetStep == maxStep
         val vib = vibrator
         if (vib != null && vib.hasVibrator()) {
             val effect = createHapticEffect(vib, isBoundary)
-            val vibSuccess = runCatching {
-                vib.vibrate(effect)
-                true
+            val vibrated = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val attrs = android.os.VibrationAttributes.Builder()
+                        .setUsage(android.os.VibrationAttributes.USAGE_TOUCH)
+                        .build()
+                    vib.vibrate(effect, attrs)
+                    true
+                } else if (isLegacySystemHapticEnabled()) {
+                    vib.vibrate(effect)
+                    true
+                } else {
+                    true
+                }
             }.getOrDefault(false)
-            if (vibSuccess) return
+            if (vibrated) return
         }
         feedbackView?.performHapticFeedback(
             if (isBoundary) HapticFeedbackConstants.CONTEXT_CLICK else HapticFeedbackConstants.CLOCK_TICK
         )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isLegacySystemHapticEnabled(): Boolean {
+        return runCatching {
+            Settings.System.getInt(
+                appContext.contentResolver,
+                Settings.System.HAPTIC_FEEDBACK_ENABLED,
+                1
+            ) == 1
+        }.getOrDefault(true)
     }
 
     private fun createHapticEffect(vib: Vibrator, isBoundary: Boolean): VibrationEffect {
@@ -123,9 +147,8 @@ class VolumeController(context: Context) {
                 if (predefined != null) return predefined
             }
         }
-        val durationMs = if (isBoundary) BOUNDARY_DURATION_MS else STEP_DURATION_MS
-        val amplitude = if (isBoundary) BOUNDARY_AMPLITUDE else STEP_AMPLITUDE
-        return VibrationEffect.createOneShot(durationMs, amplitude)
+        val durationMs = if (isBoundary) BOUNDARY_FALLBACK_DURATION_MS else STEP_FALLBACK_DURATION_MS
+        return VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE)
     }
 
     private fun Int.toAudioStreamEnum(): AudioStreamType = when (this) {
@@ -183,9 +206,8 @@ class VolumeController(context: Context) {
     }
 
     private companion object {
-        const val STEP_DURATION_MS = 14L
-        const val STEP_AMPLITUDE = 185
-        const val BOUNDARY_DURATION_MS = 24L
-        const val BOUNDARY_AMPLITUDE = 255
+        const val INVALID_STEP = -1
+        const val STEP_FALLBACK_DURATION_MS = 10L
+        const val BOUNDARY_FALLBACK_DURATION_MS = 18L
     }
 }

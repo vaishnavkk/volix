@@ -7,15 +7,18 @@
     <!-- Required for crisp haptic pulses on volume step changes -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <!-- Required for persistent overlay foreground service (Android 9+ and Android 14+ specialUse) -->
+    <!-- Required for persistent overlay foreground service (Android 9+ and Android 14+/15+ specialUse) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- Optional restart after reboot (user toggleable) -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- Required on Android 13+ to display the silent foreground notification -->
+    <!-- Required on Android 13+ to display the mandatory persistent foreground notification -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Required for in-app Lottie web search and downloading animations -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:name=".VolixApp"
@@ -43,7 +46,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Provides a persistent screen-edge gesture overlay and customizable volume bar to replace broken hardware volume buttons." />
+                android:value="Volix stays active to display the edge volume overlay instantly when you swipe from the screen edge." />
         </service>
 
         <receiver

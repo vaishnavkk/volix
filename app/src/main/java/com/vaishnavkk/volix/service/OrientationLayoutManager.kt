@@ -3,19 +3,26 @@ package com.vaishnavkk.volix.service
 import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.hardware.display.DisplayManager
 import android.os.Build
+import android.view.Display
 import android.view.Gravity
+import android.view.Surface
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
-import com.vaishnavkk.volix.data.model.OrientationProfile
+import com.vaishnavkk.volix.data.model.EdgeSide
+import com.vaishnavkk.volix.data.model.HudMode
+import com.vaishnavkk.volix.service.logic.DisplayRotation
+import com.vaishnavkk.volix.service.logic.HudShape
 import com.vaishnavkk.volix.service.logic.OrientationPositionCalculator
+import com.vaishnavkk.volix.service.logic.OverlayAnchor
 import com.vaishnavkk.volix.service.logic.OverlayRect
 import com.vaishnavkk.volix.service.logic.ScreenBounds
 
 /**
- * Bridges Android WindowMetrics (API 30+) and safe display fallback (API 26-29)
- * with [OrientationPositionCalculator] without using deprecated Display.getMetrics.
+ * Bridges WindowMetrics (API 30+), safe display fallback (API 26–29), and DisplayRotation
+ * with tight gravity-anchored WindowManager.LayoutParams bounds (zero dead padding).
  */
 class OrientationLayoutManager(
     private val context: Context,
@@ -24,17 +31,17 @@ class OrientationLayoutManager(
     val density: Float
         get() = context.resources.displayMetrics.density
 
-    fun currentDisplayRotation(): com.vaishnavkk.volix.service.logic.DisplayRotation {
-        val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager
+    fun currentDisplayRotation(): DisplayRotation {
+        val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
         val rawRotation = displayManager
-            ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+            ?.getDisplay(Display.DEFAULT_DISPLAY)
             ?.rotation
-            ?: android.view.Surface.ROTATION_0
+            ?: Surface.ROTATION_0
         return when (rawRotation) {
-            android.view.Surface.ROTATION_90 -> com.vaishnavkk.volix.service.logic.DisplayRotation.ROTATION_90
-            android.view.Surface.ROTATION_180 -> com.vaishnavkk.volix.service.logic.DisplayRotation.ROTATION_180
-            android.view.Surface.ROTATION_270 -> com.vaishnavkk.volix.service.logic.DisplayRotation.ROTATION_270
-            else -> com.vaishnavkk.volix.service.logic.DisplayRotation.ROTATION_0
+            Surface.ROTATION_90 -> DisplayRotation.ROTATION_90
+            Surface.ROTATION_180 -> DisplayRotation.ROTATION_180
+            Surface.ROTATION_270 -> DisplayRotation.ROTATION_270
+            else -> DisplayRotation.ROTATION_0
         }
     }
 
@@ -62,51 +69,37 @@ class OrientationLayoutManager(
         }
     }
 
-    fun createHandleLayoutParams(rect: OverlayRect): WindowManager.LayoutParams {
-        return baseOverlayParams(
-            rect = rect,
-            extraFlags = 0
-        )
-    }
+    fun createHandleLayoutParams(rect: OverlayRect): WindowManager.LayoutParams =
+        baseOverlayParams(rect, extraFlags = 0)
 
-    fun createHudLayoutParams(rect: OverlayRect): WindowManager.LayoutParams {
-        return baseOverlayParams(
-            rect = rect,
-            extraFlags = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        )
-    }
+    fun createHudLayoutParams(rect: OverlayRect): WindowManager.LayoutParams =
+        baseOverlayParams(rect, extraFlags = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
 
-    fun computeHandleRect(profile: OrientationProfile): OverlayRect =
+    fun computeHandleRect(mode: HudMode, edgeSide: EdgeSide): OverlayRect =
         OrientationPositionCalculator.calculateHandleRect(
             bounds = currentScreenBounds(),
             density = density,
-            profile = profile
+            mode = mode,
+            edgeSide = edgeSide
         )
 
-    fun computeHudRect(
-        profile: OrientationProfile,
-        hudShape: com.vaishnavkk.volix.service.logic.HudShape = com.vaishnavkk.volix.service.logic.HudShape.SQUARE,
-        hudScale: Float = 1.0f
-    ): OverlayRect =
+    fun computeHudRect(mode: HudMode, edgeSide: EdgeSide, hudShape: HudShape): OverlayRect =
         OrientationPositionCalculator.calculateHudRect(
             bounds = currentScreenBounds(),
             density = density,
-            profile = profile,
-            hudShape = hudShape,
-            hudScale = hudScale
+            mode = mode,
+            edgeSide = edgeSide,
+            hudShape = hudShape
         )
 
     fun updateLayoutParams(params: WindowManager.LayoutParams, rect: OverlayRect) {
-        params.x = rect.x
-        params.y = rect.y
+        params.gravity = rect.anchor.toAndroidGravity()
+        params.x = rect.offsetX
+        params.y = rect.offsetY
         params.width = rect.width
         params.height = rect.height
     }
 
-    /**
-     * Applies Android 10+ (API 29) system gesture exclusion rects capped at 200dp height
-     * so vertical swipes on the edge handle never trigger the system Back gesture.
-     */
     fun applySystemGestureExclusion(view: View, widthPx: Int, heightPx: Int) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         if (widthPx <= 0 || heightPx <= 0) {
@@ -144,13 +137,20 @@ class OrientationLayoutManager(
             flags,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = rect.x
-            y = rect.y
+            gravity = rect.anchor.toAndroidGravity()
+            x = rect.offsetX
+            y = rect.offsetY
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
+    }
+
+    private fun OverlayAnchor.toAndroidGravity(): Int = when (this) {
+        OverlayAnchor.START_CENTER_VERTICAL -> Gravity.START or Gravity.CENTER_VERTICAL
+        OverlayAnchor.END_CENTER_VERTICAL -> Gravity.END or Gravity.CENTER_VERTICAL
+        OverlayAnchor.TOP_CENTER_HORIZONTAL -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        OverlayAnchor.BOTTOM_CENTER_HORIZONTAL -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
     }
 }

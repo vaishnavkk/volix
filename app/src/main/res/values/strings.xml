@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Volix</string>
-    <string name="notification_channel_name">Edge Volume Service</string>
-    <string name="notification_channel_description">Keeps the screen-edge volume swipe trigger running silently in the background.</string>
+    <string name="notification_channel_name">Volix Edge Service</string>
+    <string name="notification_channel_description">Volix stays active to display the edge volume overlay instantly when you swipe from the screen edge.</string>
     <string name="notification_title">Volix is active</string>
-    <string name="notification_text">Swipe your configured screen edge to adjust volume.</string>
+    <string name="notification_text">Volix stays active to display the edge volume overlay instantly when you swipe from the screen edge.</string>
     <string name="notification_action_stop">Pause</string>
+    <string name="notification_action_settings">Settings</string>
     <string name="stream_media">MEDIA</string>
     <string name="stream_call">CALL</string>
     <string name="stream_ring">RING</string>

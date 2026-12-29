@@ -24,20 +24,28 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.vaishnavkk.volix.BuildConfig
+import com.vaishnavkk.volix.data.LottieFileManager
+import com.vaishnavkk.volix.data.WebLottieResult
+import com.vaishnavkk.volix.data.model.EdgeSide
+import com.vaishnavkk.volix.data.model.HudMode
 import com.vaishnavkk.volix.data.model.LottiePreset
-import com.vaishnavkk.volix.data.model.OrientationProfile
-import com.vaishnavkk.volix.data.model.PresetSource
 import com.vaishnavkk.volix.service.logic.OrientationPositionCalculator
 import com.vaishnavkk.volix.ui.components.BehaviorSettingsCard
 import com.vaishnavkk.volix.ui.components.LottiePreviewCard
+import com.vaishnavkk.volix.ui.components.LottieWebSearchDialog
 import com.vaishnavkk.volix.ui.components.OrientationProfileCard
 import com.vaishnavkk.volix.ui.components.PermissionBannerCard
+import com.vaishnavkk.volix.ui.components.PermissionRationaleDialog
+import com.vaishnavkk.volix.ui.components.PermissionRequestTarget
 import com.vaishnavkk.volix.ui.components.PresetSelectorCard
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,19 +57,29 @@ fun MainScreen(
     onToggleService: (Boolean) -> Unit,
     onPreviewLiveHud: () -> Unit,
     onPreviewProgressChange: (Float) -> Unit,
+    onHudModeChange: (HudMode) -> Unit,
+    onEdgeSideChange: (EdgeSide) -> Unit,
+    onHandleOpacityChange: (Float) -> Unit,
+    onHandleColorChange: (Long) -> Unit,
+    onSensitivityChange: (Float) -> Unit,
     onSelectPreset: (String) -> Unit,
     onDeletePreset: (LottiePreset) -> Unit,
     onImportLottieClick: () -> Unit,
-    onUpdateProfile: ((OrientationProfile) -> OrientationProfile) -> Unit,
+    onOpenWebSearch: () -> Unit,
+    onCloseWebSearch: () -> Unit,
+    onWebSearchQueryChange: (String) -> Unit,
+    onWebSearchSubmit: () -> Unit,
+    onDownloadWebResult: (WebLottieResult) -> Unit,
+    onImportDirectUrl: (String) -> Unit,
     onAutoDetectStreamChange: (Boolean) -> Unit,
     onHapticsChange: (Boolean) -> Unit,
     onAutoStartOnBootChange: (Boolean) -> Unit,
     onHudTimeoutChange: (Long) -> Unit,
-    onHudScaleChange: (Float) -> Unit,
     onUseMaterialYouTintChange: (Boolean) -> Unit,
     onConsumeFeedback: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
+    var rationaleTarget by remember { mutableStateOf<PermissionRequestTarget?>(null) }
 
     LaunchedEffect(uiState.feedbackMessage) {
         val message = uiState.feedbackMessage ?: return@LaunchedEffect
@@ -69,6 +87,37 @@ fun MainScreen(
         onConsumeFeedback()
     }
 
+    rationaleTarget?.let { target ->
+        PermissionRationaleDialog(
+            target = target,
+            onContinue = {
+                rationaleTarget = null
+                if (target == PermissionRequestTarget.OVERLAY) {
+                    onRequestOverlayPermission()
+                } else {
+                    onRequestNotificationPermission()
+                }
+            },
+            onDismiss = { rationaleTarget = null }
+        )
+    }
+
+    if (uiState.showWebSearch) {
+        LottieWebSearchDialog(
+            query = uiState.webSearchQuery,
+            results = uiState.webSearchResults,
+            isSearching = uiState.isWebSearching,
+            downloadingId = uiState.webDownloadingId,
+            errorMessage = uiState.webSearchError,
+            onQueryChange = onWebSearchQueryChange,
+            onSearch = onWebSearchSubmit,
+            onDownloadAndApply = onDownloadWebResult,
+            onImportDirectUrl = onImportDirectUrl,
+            onDismiss = onCloseWebSearch
+        )
+    }
+
+    val versionTag = "v${BuildConfig.VERSION_NAME}"
     val statusText = when {
         !uiState.hasOverlayPermission -> "Needs Permission"
         uiState.isServiceRunning -> "Active"
@@ -87,7 +136,7 @@ fun MainScreen(
                             style = MaterialTheme.typography.headlineSmall
                         )
                         Text(
-                            text = "v${BuildConfig.VERSION_NAME}",
+                            text = versionTag,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -97,7 +146,7 @@ fun MainScreen(
                     AssistChip(
                         onClick = {
                             if (!uiState.hasOverlayPermission) {
-                                onRequestOverlayPermission()
+                                rationaleTarget = PermissionRequestTarget.OVERLAY
                             } else {
                                 onToggleService(!uiState.isServiceRunning)
                             }
@@ -131,8 +180,12 @@ fun MainScreen(
                     PermissionBannerCard(
                         hasOverlayPermission = uiState.hasOverlayPermission,
                         hasNotificationPermission = uiState.hasNotificationPermission,
-                        onRequestOverlayPermission = onRequestOverlayPermission,
-                        onRequestNotificationPermission = onRequestNotificationPermission
+                        onRequestOverlayPermission = {
+                            rationaleTarget = PermissionRequestTarget.OVERLAY
+                        },
+                        onRequestNotificationPermission = {
+                            rationaleTarget = PermissionRequestTarget.NOTIFICATION
+                        }
                     )
                 }
             }
@@ -168,47 +221,36 @@ fun MainScreen(
                         )
                         Switch(
                             checked = uiState.isServiceRunning,
-                            onCheckedChange = onToggleService,
-                            enabled = uiState.hasOverlayPermission
+                            onCheckedChange = { enabled ->
+                                if (enabled && !uiState.hasOverlayPermission) {
+                                    rationaleTarget = PermissionRequestTarget.OVERLAY
+                                } else {
+                                    onToggleService(enabled)
+                                }
+                            }
                         )
                     }
                 }
             }
 
-            val profile = uiState.settings.portraitProfile
+            val settings = uiState.settings
             val previewHudShape = OrientationPositionCalculator.resolveHudShape(
                 presetSource = uiState.previewEffectivePreset.source,
-                isLandscape = false,
-                edgeSide = profile.edgeSide
+                barRotationDegrees = 0f
             )
-            val previewRotation = if (
-                uiState.previewEffectivePreset.source == PresetSource.BUNDLED_LIQUID_BAR &&
-                profile.edgeSide == com.vaishnavkk.volix.data.model.EdgeSide.TOP
-            ) {
-                90f
-            } else {
-                0f
-            }
-
-            val previewRawResId = when (uiState.previewEffectivePreset.source) {
-                PresetSource.BUNDLED_LIQUID_BAR ->
-                    com.vaishnavkk.volix.R.raw.minimal_vertical_liquid_bar
-                PresetSource.BUNDLED_SPEAKER ->
-                    com.vaishnavkk.volix.R.raw.pulsing_speaker_icon
-                PresetSource.CUSTOM -> null
-            }
+            val previewRawResId = LottieFileManager.bundledRawResFor(uiState.previewEffectivePreset.source)
 
             item {
                 LottiePreviewCard(
                     presetName = uiState.previewEffectivePreset.name,
                     rawResId = previewRawResId,
-                    isCustomSelected = previewRawResId == null,
+                    isCustomSelected = previewRawResId == null ||
+                        !com.vaishnavkk.volix.service.LottieMaterialYouTinter.shouldApplyDynamicTint(previewRawResId, true),
                     composition = uiState.previewComposition,
                     hudShape = previewHudShape,
-                    hudScale = uiState.settings.hudScale,
-                    onHudScaleChange = onHudScaleChange,
-                    barRotationDegrees = previewRotation,
-                    useMaterialYouTint = uiState.settings.useMaterialYouTint,
+                    hudMode = settings.hudMode,
+                    onHudModeChange = onHudModeChange,
+                    useMaterialYouTint = settings.useMaterialYouTint,
                     onUseMaterialYouTintChange = onUseMaterialYouTintChange,
                     progress = uiState.previewProgress,
                     onProgressChange = onPreviewProgressChange,
@@ -218,27 +260,34 @@ fun MainScreen(
 
             item {
                 PresetSelectorCard(
-                    presets = uiState.settings.allPresets,
-                    selectedPresetId = uiState.settings.activePreset.id,
+                    presets = settings.allPresets,
+                    selectedPresetId = settings.activePreset.id,
                     isImporting = uiState.isImporting,
                     onSelectPreset = onSelectPreset,
                     onDeletePreset = onDeletePreset,
-                    onImportClick = onImportLottieClick
+                    onImportClick = onImportLottieClick,
+                    onSearchWebClick = onOpenWebSearch
                 )
             }
 
             item {
                 OrientationProfileCard(
-                    profile = profile,
+                    edgeSide = settings.edgeSide,
+                    hudMode = settings.hudMode,
                     hudShape = previewHudShape,
-                    hudScale = uiState.settings.hudScale,
-                    onUpdateProfile = onUpdateProfile
+                    handleOpacity = settings.handleOpacity,
+                    handleColorArgb = settings.handleColorArgb,
+                    sensitivity = settings.sensitivity,
+                    onEdgeSideChange = onEdgeSideChange,
+                    onHandleOpacityChange = onHandleOpacityChange,
+                    onHandleColorChange = onHandleColorChange,
+                    onSensitivityChange = onSensitivityChange
                 )
             }
 
             item {
                 BehaviorSettingsCard(
-                    settings = uiState.settings,
+                    settings = settings,
                     onAutoDetectStreamChange = onAutoDetectStreamChange,
                     onHapticsChange = onHapticsChange,
                     onAutoStartOnBootChange = onAutoStartOnBootChange,
@@ -248,7 +297,7 @@ fun MainScreen(
 
             item {
                 Text(
-                    text = "Volix • v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    text = "Volix $versionTag (Build ${BuildConfig.VERSION_CODE})",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

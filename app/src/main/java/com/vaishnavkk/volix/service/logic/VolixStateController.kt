@@ -1,32 +1,29 @@
 package com.vaishnavkk.volix.service.logic
 
 import com.vaishnavkk.volix.data.model.AudioStreamType
-import com.vaishnavkk.volix.data.model.HudPosition
-import com.vaishnavkk.volix.data.model.OverlaySettings
+import com.vaishnavkk.volix.data.model.EdgeSide
+import com.vaishnavkk.volix.data.model.HudMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * Single source of truth driving both the edge handle feedback and the floating volume HUD.
+ * Single source of truth driving both the edge handle and the floating volume HUD.
  */
 data class VolixUiState(
     val volumeFraction: Float = 0.5f,
     val activeStream: AudioStreamType = AudioStreamType.MUSIC,
     val isDragging: Boolean = false,
     val isVisible: Boolean = false,
-    val hudScale: Float = OverlaySettings.DEFAULT_HUD_SCALE,
-    val position: HudPosition = HudPosition.NEAR_EDGE
+    val hudMode: HudMode = HudMode.STANDARD,
+    val edgeSide: EdgeSide = EdgeSide.RIGHT,
+    val rotation: DisplayRotation = DisplayRotation.ROTATION_0
 )
 
 /**
  * Pure Kotlin state holder managing [VolixUiState] and decoupling active touch drags
  * from incoming system AudioManager volume broadcasts.
- *
- * While [VolixUiState.isDragging] is true—and for [broadcastDebounceMs] after release—
- * incoming system volume broadcasts are ignored so the HUD fill bar and percentage pill
- * always track the user's finger synchronously without snapping or lagging.
  */
 class VolixStateController(
     private val broadcastDebounceMs: Long = DEFAULT_BROADCAST_DEBOUNCE_MS,
@@ -65,12 +62,6 @@ class VolixStateController(
         _state.update { it.copy(isDragging = false) }
     }
 
-    /**
-     * Handles an incoming AudioManager volume change broadcast.
-     *
-     * @return true if the broadcast updated [state], false if ignored during an active
-     * drag or inside the post-release debounce window.
-     */
     fun onSystemVolumeChanged(
         volumeFraction: Float,
         activeStream: AudioStreamType,
@@ -108,15 +99,12 @@ class VolixStateController(
         }
     }
 
-    fun onConfigUpdated(hudScale: Float, position: HudPosition) {
-        val clampedScale = hudScale.coerceIn(
-            OverlaySettings.MIN_HUD_SCALE,
-            OverlaySettings.MAX_HUD_SCALE
-        )
+    fun onConfigUpdated(hudMode: HudMode, edgeSide: EdgeSide, rotation: DisplayRotation) {
         _state.update {
             it.copy(
-                hudScale = clampedScale,
-                position = position
+                hudMode = hudMode,
+                edgeSide = edgeSide,
+                rotation = rotation
             )
         }
     }

@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<com.vaishnavkk.volix.service.PillGlassContainer xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/hud_container"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_hud_card"
     android:gravity="center"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:padding="6dp">
 
     <TextView
         android:id="@+id/hud_stream_label"
@@ -15,11 +14,15 @@
         android:layout_height="wrap_content"
         android:ellipsize="none"
         android:includeFontPadding="false"
-        android:letterSpacing="0.08"
+        android:letterSpacing="0.06"
         android:maxLines="1"
+        android:shadowColor="#99000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="3"
         android:text="@string/stream_media"
-        android:textColor="#B8C0E0"
-        android:textSize="10sp"
+        android:textColor="#F2F6FF"
+        android:textSize="9sp"
         android:textStyle="bold" />
 
     <FrameLayout
@@ -27,7 +30,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:layout_marginVertical="4dp">
+        android:layout_marginVertical="3dp">
 
         <com.airbnb.lottie.LottieAnimationView
             android:id="@+id/hud_lottie_view"
@@ -47,8 +50,12 @@
         android:fontFeatureSettings="tnum"
         android:includeFontPadding="false"
         android:maxLines="1"
+        android:shadowColor="#CC000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="4"
         android:text="@string/default_volume_percent"
         android:textColor="#FFFFFFFF"
-        android:textSize="13sp"
+        android:textSize="12sp"
         android:textStyle="bold" />
-</LinearLayout>
+</com.vaishnavkk.volix.service.PillGlassContainer>

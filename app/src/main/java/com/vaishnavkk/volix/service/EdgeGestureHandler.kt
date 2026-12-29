@@ -4,13 +4,17 @@ import android.content.Context
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import com.vaishnavkk.volix.data.model.AudioStreamType
 import com.vaishnavkk.volix.data.model.EdgeSide
 import com.vaishnavkk.volix.service.logic.GestureLockResult
 import com.vaishnavkk.volix.service.logic.VolumeStepMapper
 
 /**
- * Handles touch events on the slim edge overlay trigger with responsive axis locking
- * and rotation-aware swipe direction mapping.
+ * Zero-delay direct-touch edge gesture handler.
+ *
+ * Crosses [ViewConfiguration.getScaledTouchSlop] along the active axis and maps every
+ * subsequent MotionEvent directly 1:1 to normalized volume progress [0f, 1f] with zero
+ * interpolation, easing, or smoothing filters.
  */
 class EdgeGestureHandler(
     context: Context,
@@ -25,7 +29,7 @@ class EdgeGestureHandler(
 
     data class VolumeSnapshot(
         val streamType: Int,
-        val streamEnum: com.vaishnavkk.volix.data.model.AudioStreamType,
+        val streamEnum: AudioStreamType,
         val streamLabel: String,
         val currentStep: Int,
         val minStep: Int,
@@ -33,9 +37,7 @@ class EdgeGestureHandler(
         val initialProgress: Float
     )
 
-    // Slightly tighter lock threshold than default touchSlop for rapid, crisp activation
-    // while still requiring primary-axis dominance so Back gestures are never swallowed.
-    private val touchSlopPx = (ViewConfiguration.get(context).scaledTouchSlop * 0.65f).coerceAtLeast(6f)
+    private val touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat().coerceAtLeast(1f)
     private val travelRangePx = BASE_TRAVEL_RANGE_DP * context.resources.displayMetrics.density
 
     var edgeSide: EdgeSide = EdgeSide.RIGHT
@@ -44,8 +46,6 @@ class EdgeGestureHandler(
 
     private var downRawX = 0f
     private var downRawY = 0f
-    private var lockRawX = 0f
-    private var lockRawY = 0f
     private var lockState = GestureLockResult.UNDECIDED
     private var activeSnapshot: VolumeSnapshot? = null
 
@@ -64,9 +64,10 @@ class EdgeGestureHandler(
                     return false
                 }
 
+                val dx = event.rawX - downRawX
+                val dy = event.rawY - downRawY
+
                 if (lockState == GestureLockResult.UNDECIDED) {
-                    val dx = event.rawX - downRawX
-                    val dy = event.rawY - downRawY
                     lockState = VolumeStepMapper.shouldLockGesture(
                         dx = dx,
                         dy = dy,
@@ -74,40 +75,16 @@ class EdgeGestureHandler(
                         touchSlopPx = touchSlopPx
                     )
                     if (lockState == GestureLockResult.LOCKED) {
-                        lockRawX = event.rawX
-                        lockRawY = event.rawY
                         val snapshot = listener.onGestureStart()
                         activeSnapshot = snapshot
-                        // Immediately apply the initial drag delta on the very same event frame.
-                        val mapped = VolumeStepMapper.mapDragToVolume(
-                            anchorProgress = snapshot.initialProgress,
-                            deltaX = 0f,
-                            deltaY = 0f,
-                            edgeSide = edgeSide,
-                            travelRangePx = travelRangePx,
-                            sensitivity = sensitivity,
-                            minVolume = snapshot.minStep,
-                            maxVolume = snapshot.maxStep,
-                            increaseOnPositiveDelta = increaseOnPositiveDelta
-                        )
-                        listener.onVolumeScrub(snapshot, mapped.progress, mapped.step)
+                        // Map finger travel directly 1:1 from ACTION_DOWN on the very first locked frame.
+                        dispatchMapped(snapshot, dx, dy)
                     }
                     return lockState != GestureLockResult.CANCELLED_WRONG_AXIS
                 }
 
                 val snapshot = activeSnapshot ?: return false
-                val mapped = VolumeStepMapper.mapDragToVolume(
-                    anchorProgress = snapshot.initialProgress,
-                    deltaX = event.rawX - lockRawX,
-                    deltaY = event.rawY - lockRawY,
-                    edgeSide = edgeSide,
-                    travelRangePx = travelRangePx,
-                    sensitivity = sensitivity,
-                    minVolume = snapshot.minStep,
-                    maxVolume = snapshot.maxStep,
-                    increaseOnPositiveDelta = increaseOnPositiveDelta
-                )
-                listener.onVolumeScrub(snapshot, mapped.progress, mapped.step)
+                dispatchMapped(snapshot, dx, dy)
                 return true
             }
 
@@ -135,12 +112,27 @@ class EdgeGestureHandler(
         }
     }
 
+    private fun dispatchMapped(snapshot: VolumeSnapshot, dx: Float, dy: Float) {
+        val mapped = VolumeStepMapper.mapDragToVolume(
+            anchorProgress = snapshot.initialProgress,
+            deltaX = dx,
+            deltaY = dy,
+            edgeSide = edgeSide,
+            travelRangePx = travelRangePx,
+            sensitivity = sensitivity,
+            minVolume = snapshot.minStep,
+            maxVolume = snapshot.maxStep,
+            increaseOnPositiveDelta = increaseOnPositiveDelta
+        )
+        listener.onVolumeScrub(snapshot, mapped.progress, mapped.step)
+    }
+
     private fun reset() {
         lockState = GestureLockResult.UNDECIDED
         activeSnapshot = null
     }
 
     private companion object {
-        const val BASE_TRAVEL_RANGE_DP = 210f
+        const val BASE_TRAVEL_RANGE_DP = 200f
     }
 }

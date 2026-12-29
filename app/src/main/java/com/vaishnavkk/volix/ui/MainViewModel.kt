@@ -9,10 +9,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.airbnb.lottie.LottieComposition
 import com.vaishnavkk.volix.VolixApp
+import com.vaishnavkk.volix.data.WebLottieResult
+import com.vaishnavkk.volix.data.model.EdgeSide
+import com.vaishnavkk.volix.data.model.HudMode
 import com.vaishnavkk.volix.data.model.LottiePreset
-import com.vaishnavkk.volix.data.model.OrientationProfile
 import com.vaishnavkk.volix.data.model.OverlaySettings
 import com.vaishnavkk.volix.service.OverlayForegroundService
+import com.vaishnavkk.volix.ui.components.DIRECT_URL_ID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +31,12 @@ data class MainUiState(
     val previewComposition: LottieComposition? = null,
     val previewEffectivePreset: LottiePreset = LottiePreset.BUNDLED_LIQUID_BAR,
     val isImporting: Boolean = false,
+    val showWebSearch: Boolean = false,
+    val webSearchQuery: String = "volume",
+    val webSearchResults: List<WebLottieResult> = emptyList(),
+    val isWebSearching: Boolean = false,
+    val webDownloadingId: String? = null,
+    val webSearchError: String? = null,
     val feedbackMessage: String? = null
 )
 
@@ -36,6 +45,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as VolixApp
     private val settingsRepository = app.settingsRepository
     private val lottieFileManager = app.lottieFileManager
+    private val webSearchRepository = app.lottieWebSearchRepository
 
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -108,10 +118,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(previewProgress = progress.coerceIn(0f, 1f)) }
     }
 
+    fun setHudMode(mode: HudMode) {
+        viewModelScope.launch { settingsRepository.setHudMode(mode) }
+    }
+
+    fun setEdgeSide(edgeSide: EdgeSide) {
+        viewModelScope.launch { settingsRepository.setEdgeSide(edgeSide) }
+    }
+
+    fun setHandleOpacity(opacity: Float) {
+        viewModelScope.launch { settingsRepository.setHandleOpacity(opacity) }
+    }
+
+    fun setHandleColorArgb(argb: Long) {
+        viewModelScope.launch { settingsRepository.setHandleColorArgb(argb) }
+    }
+
+    fun setSensitivity(sensitivity: Float) {
+        viewModelScope.launch { settingsRepository.setSensitivity(sensitivity) }
+    }
+
     fun selectPreset(presetId: String) {
-        viewModelScope.launch {
-            settingsRepository.setSelectedPresetId(presetId)
-        }
+        viewModelScope.launch { settingsRepository.setSelectedPresetId(presetId) }
+    }
+
+    fun setAutoDetectStream(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setAutoDetectStream(enabled) }
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setHapticsEnabled(enabled) }
+    }
+
+    fun setAutoStartOnBoot(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setAutoStartOnBoot(enabled) }
+    }
+
+    fun setHudTimeoutMs(timeoutMs: Long) {
+        viewModelScope.launch { settingsRepository.setHudTimeoutMs(timeoutMs) }
+    }
+
+    fun setUseMaterialYouTint(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setUseMaterialYouTint(enabled) }
     }
 
     fun importLottieFile(uri: Uri) {
@@ -151,35 +199,106 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateProfile(transform: (OrientationProfile) -> OrientationProfile) {
-        val updated = transform(_uiState.value.settings.portraitProfile).sanitized()
-        viewModelScope.launch {
-            settingsRepository.updatePortraitProfile(updated)
+    // ---- Web search ----
+
+    fun openWebSearch() {
+        _uiState.update { it.copy(showWebSearch = true, webSearchError = null) }
+        if (_uiState.value.webSearchResults.isEmpty()) {
+            performWebSearch()
         }
     }
 
-    fun setAutoDetectStream(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setAutoDetectStream(enabled) }
+    fun closeWebSearch() {
+        _uiState.update { it.copy(showWebSearch = false, webSearchError = null) }
     }
 
-    fun setHapticsEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setHapticsEnabled(enabled) }
+    fun setWebSearchQuery(query: String) {
+        _uiState.update { it.copy(webSearchQuery = query) }
     }
 
-    fun setAutoStartOnBoot(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setAutoStartOnBoot(enabled) }
+    fun performWebSearch() {
+        val query = _uiState.value.webSearchQuery.trim()
+        if (query.isEmpty() || _uiState.value.isWebSearching) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isWebSearching = true, webSearchError = null) }
+            val result = webSearchRepository.searchAnimations(query)
+            result.fold(
+                onSuccess = { items ->
+                    _uiState.update {
+                        it.copy(
+                            isWebSearching = false,
+                            webSearchResults = items,
+                            webSearchError = if (items.isEmpty()) "No animations found for \"$query\"." else null
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isWebSearching = false,
+                            webSearchResults = emptyList(),
+                            webSearchError = error.localizedMessage ?: "Unable to search animations."
+                        )
+                    }
+                }
+            )
+        }
     }
 
-    fun setHudTimeoutMs(timeoutMs: Long) {
-        viewModelScope.launch { settingsRepository.setHudTimeoutMs(timeoutMs) }
+    fun downloadWebResult(result: WebLottieResult) {
+        if (_uiState.value.webDownloadingId != null) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(webDownloadingId = result.id, webSearchError = null) }
+            val download = webSearchRepository.downloadAndCache(result)
+            download.fold(
+                onSuccess = { preset ->
+                    settingsRepository.addCustomPreset(preset)
+                    _uiState.update {
+                        it.copy(
+                            webDownloadingId = null,
+                            showWebSearch = false,
+                            feedbackMessage = "Added \"${preset.name}\""
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            webDownloadingId = null,
+                            webSearchError = error.localizedMessage ?: "Download failed."
+                        )
+                    }
+                }
+            )
+        }
     }
 
-    fun setHudScale(scale: Float) {
-        viewModelScope.launch { settingsRepository.setHudScale(scale) }
-    }
-
-    fun setUseMaterialYouTint(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setUseMaterialYouTint(enabled) }
+    fun importDirectWebUrl(url: String) {
+        if (_uiState.value.webDownloadingId != null) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(webDownloadingId = DIRECT_URL_ID, webSearchError = null) }
+            val download = webSearchRepository.importDirectUrl(url)
+            download.fold(
+                onSuccess = { preset ->
+                    settingsRepository.addCustomPreset(preset)
+                    _uiState.update {
+                        it.copy(
+                            webDownloadingId = null,
+                            showWebSearch = false,
+                            feedbackMessage = "Added \"${preset.name}\""
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            webDownloadingId = null,
+                            webSearchError = error.localizedMessage ?: "Invalid animation URL."
+                        )
+                    }
+                }
+            )
+        }
     }
 
     fun clearFeedbackMessage() {
@@ -199,7 +318,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         previewComposition = loaded.composition,
                         previewEffectivePreset = loaded.effectivePreset,
                         feedbackMessage = if (loaded.usedFallback) {
-                            "Custom file missing or corrupted; fell back to Minimal Liquid Bar."
+                            "Custom file missing or corrupted; fell back to Standard Liquid Bar."
                         } else {
                             state.feedbackMessage
                         }

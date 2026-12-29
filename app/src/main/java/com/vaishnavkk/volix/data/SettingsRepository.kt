@@ -5,15 +5,14 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
-import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.vaishnavkk.volix.data.model.EdgeSide
-import com.vaishnavkk.volix.data.model.HudPosition
+import com.vaishnavkk.volix.data.model.HudMode
 import com.vaishnavkk.volix.data.model.LottiePreset
-import com.vaishnavkk.volix.data.model.OrientationProfile
 import com.vaishnavkk.volix.data.model.OverlaySettings
 import com.vaishnavkk.volix.data.model.PresetSource
 import kotlinx.coroutines.flow.Flow
@@ -34,7 +33,7 @@ class SettingsRepository(context: Context) {
     val settingsFlow: Flow<OverlaySettings> = dataStore.data
         .catch { exception ->
             if (exception is IOException) {
-                emit(androidx.datastore.preferences.core.emptyPreferences())
+                emit(emptyPreferences())
             } else {
                 throw exception
             }
@@ -43,6 +42,36 @@ class SettingsRepository(context: Context) {
 
     suspend fun setServiceEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.SERVICE_ENABLED] = enabled }
+    }
+
+    suspend fun setEdgeSide(edgeSide: EdgeSide) {
+        val safeSide = if (edgeSide == EdgeSide.LEFT || edgeSide == EdgeSide.RIGHT) {
+            edgeSide
+        } else {
+            EdgeSide.RIGHT
+        }
+        dataStore.edit { it[Keys.EDGE_SIDE] = safeSide.name }
+    }
+
+    suspend fun setHudMode(mode: HudMode) {
+        dataStore.edit { it[Keys.HUD_MODE] = mode.name }
+    }
+
+    suspend fun setHandleOpacity(opacity: Float) {
+        dataStore.edit { it[Keys.HANDLE_OPACITY] = opacity.coerceIn(0f, 1f) }
+    }
+
+    suspend fun setHandleColorArgb(argb: Long) {
+        dataStore.edit { it[Keys.HANDLE_COLOR_ARGB] = argb }
+    }
+
+    suspend fun setSensitivity(sensitivity: Float) {
+        dataStore.edit {
+            it[Keys.SENSITIVITY] = sensitivity.coerceIn(
+                OverlaySettings.MIN_SENSITIVITY,
+                OverlaySettings.MAX_SENSITIVITY
+            )
+        }
     }
 
     suspend fun setAutoDetectStream(enabled: Boolean) {
@@ -63,14 +92,6 @@ class SettingsRepository(context: Context) {
             OverlaySettings.MAX_HUD_TIMEOUT_MS
         )
         dataStore.edit { it[Keys.HUD_TIMEOUT_MS] = clamped }
-    }
-
-    suspend fun setHudScale(scale: Float) {
-        val clamped = scale.coerceIn(
-            OverlaySettings.MIN_HUD_SCALE,
-            OverlaySettings.MAX_HUD_SCALE
-        )
-        dataStore.edit { it[Keys.HUD_SCALE] = clamped }
     }
 
     suspend fun setUseMaterialYouTint(enabled: Boolean) {
@@ -102,22 +123,11 @@ class SettingsRepository(context: Context) {
         }
     }
 
-    suspend fun updatePortraitProfile(profile: OrientationProfile) {
-        val sanitized = profile.sanitized()
-        dataStore.edit { prefs -> writeProfile(prefs, PortraitKeys, sanitized) }
-    }
-
-    suspend fun updateLandscapeProfile(profile: OrientationProfile) {
-        val sanitized = profile.sanitized()
-        dataStore.edit { prefs -> writeProfile(prefs, LandscapeKeys, sanitized) }
-    }
-
     private fun Preferences.toOverlaySettings(): OverlaySettings {
         val customPresets = decodeCustomPresets(this[Keys.CUSTOM_PRESETS_JSON])
         val selectedId = this[Keys.SELECTED_PRESET_ID] ?: LottiePreset.ID_LIQUID_BAR
         val resolvedSelectedId = if (
-            selectedId == LottiePreset.ID_LIQUID_BAR ||
-            selectedId == LottiePreset.ID_SPEAKER ||
+            selectedId in LottiePreset.BUNDLED_IDS ||
             customPresets.any { it.id == selectedId }
         ) {
             selectedId
@@ -125,70 +135,31 @@ class SettingsRepository(context: Context) {
             LottiePreset.ID_LIQUID_BAR
         }
 
+        val rawEdge = this[Keys.EDGE_SIDE]
+        val edgeSide = rawEdge
+            ?.let { name -> EdgeSide.SELECTABLE.firstOrNull { it.name == name } }
+            ?: EdgeSide.RIGHT
+
+        val rawMode = this[Keys.HUD_MODE]
+        val hudMode = rawMode
+            ?.let { name -> HudMode.entries.firstOrNull { it.name == name } }
+            ?: HudMode.STANDARD
+
         return OverlaySettings(
             serviceEnabled = this[Keys.SERVICE_ENABLED] ?: false,
+            edgeSide = edgeSide,
+            hudMode = hudMode,
+            handleOpacity = this[Keys.HANDLE_OPACITY] ?: 0.35f,
+            handleColorArgb = this[Keys.HANDLE_COLOR_ARGB] ?: 0xFF6B5CE7L,
+            sensitivity = this[Keys.SENSITIVITY] ?: 1.0f,
             autoDetectStream = this[Keys.AUTO_DETECT_STREAM] ?: true,
             hapticsEnabled = this[Keys.HAPTICS_ENABLED] ?: true,
             autoStartOnBoot = this[Keys.AUTO_START_ON_BOOT] ?: false,
-            hudTimeoutMs = (this[Keys.HUD_TIMEOUT_MS] ?: OverlaySettings.DEFAULT_HUD_TIMEOUT_MS)
-                .coerceIn(
-                    OverlaySettings.MIN_HUD_TIMEOUT_MS,
-                    OverlaySettings.MAX_HUD_TIMEOUT_MS
-                ),
-            hudScale = (this[Keys.HUD_SCALE] ?: OverlaySettings.DEFAULT_HUD_SCALE)
-                .coerceIn(
-                    OverlaySettings.MIN_HUD_SCALE,
-                    OverlaySettings.MAX_HUD_SCALE
-                ),
+            hudTimeoutMs = this[Keys.HUD_TIMEOUT_MS] ?: OverlaySettings.DEFAULT_HUD_TIMEOUT_MS,
             useMaterialYouTint = this[Keys.USE_MATERIAL_YOU_TINT] ?: true,
             selectedPresetId = resolvedSelectedId,
-            customPresets = customPresets,
-            portraitProfile = readProfile(this, PortraitKeys, OrientationProfile.DEFAULT_PORTRAIT),
-            landscapeProfile = readProfile(this, LandscapeKeys, OrientationProfile.DEFAULT_LANDSCAPE)
-        )
-    }
-
-    private fun readProfile(
-        prefs: Preferences,
-        keys: ProfileKeys,
-        defaults: OrientationProfile
-    ): OrientationProfile {
-        val edgeSide = prefs[keys.edgeSide]
-            ?.let { raw -> EdgeSide.entries.firstOrNull { it.name == raw } }
-            ?: defaults.edgeSide
-        val hudPosition = prefs[keys.hudPosition]
-            ?.let { raw -> HudPosition.entries.firstOrNull { it.name == raw } }
-            ?: defaults.hudPosition
-
-        return OrientationProfile(
-            enabled = prefs[keys.enabled] ?: defaults.enabled,
-            edgeSide = edgeSide,
-            positionPercent = prefs[keys.positionPercent] ?: defaults.positionPercent,
-            handleLengthDp = prefs[keys.handleLengthDp] ?: defaults.handleLengthDp,
-            handleThicknessDp = prefs[keys.handleThicknessDp] ?: defaults.handleThicknessDp,
-            handleOpacity = prefs[keys.handleOpacity] ?: defaults.handleOpacity,
-            handleColorArgb = prefs[keys.handleColorArgb] ?: defaults.handleColorArgb,
-            sensitivity = prefs[keys.sensitivity] ?: defaults.sensitivity,
-            hudSizeDp = prefs[keys.hudSizeDp] ?: defaults.hudSizeDp,
-            hudPosition = hudPosition
+            customPresets = customPresets
         ).sanitized()
-    }
-
-    private fun writeProfile(
-        prefs: androidx.datastore.preferences.core.MutablePreferences,
-        keys: ProfileKeys,
-        profile: OrientationProfile
-    ) {
-        prefs[keys.enabled] = profile.enabled
-        prefs[keys.edgeSide] = profile.edgeSide.name
-        prefs[keys.positionPercent] = profile.positionPercent
-        prefs[keys.handleLengthDp] = profile.handleLengthDp
-        prefs[keys.handleThicknessDp] = profile.handleThicknessDp
-        prefs[keys.handleOpacity] = profile.handleOpacity
-        prefs[keys.handleColorArgb] = profile.handleColorArgb
-        prefs[keys.sensitivity] = profile.sensitivity
-        prefs[keys.hudSizeDp] = profile.hudSizeDp
-        prefs[keys.hudPosition] = profile.hudPosition.name
     }
 
     private fun encodeCustomPresets(presets: List<LottiePreset>): String {
@@ -218,6 +189,7 @@ class SettingsRepository(context: Context) {
                         LottiePreset(
                             id = id,
                             name = name,
+                            description = if (obj.optBoolean("isZip", false)) "Cached .lottie" else "Cached .json",
                             source = PresetSource.CUSTOM,
                             customFilePath = path,
                             isZip = obj.optBoolean("isZip", false)
@@ -230,31 +202,17 @@ class SettingsRepository(context: Context) {
 
     private object Keys {
         val SERVICE_ENABLED = booleanPreferencesKey("service_enabled")
+        val EDGE_SIDE = stringPreferencesKey("edge_side")
+        val HUD_MODE = stringPreferencesKey("hud_mode")
+        val HANDLE_OPACITY = floatPreferencesKey("handle_opacity")
+        val HANDLE_COLOR_ARGB = longPreferencesKey("handle_color_argb")
+        val SENSITIVITY = floatPreferencesKey("sensitivity")
         val AUTO_DETECT_STREAM = booleanPreferencesKey("auto_detect_stream")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
         val HUD_TIMEOUT_MS = longPreferencesKey("hud_timeout_ms")
-        val HUD_SCALE = floatPreferencesKey("hud_scale")
         val USE_MATERIAL_YOU_TINT = booleanPreferencesKey("use_material_you_tint")
         val SELECTED_PRESET_ID = stringPreferencesKey("selected_preset_id")
         val CUSTOM_PRESETS_JSON = stringPreferencesKey("custom_presets_json")
-    }
-
-    private class ProfileKeys(prefix: String) {
-        val enabled = booleanPreferencesKey("${prefix}_enabled")
-        val edgeSide = stringPreferencesKey("${prefix}_edge_side")
-        val positionPercent = floatPreferencesKey("${prefix}_position_percent")
-        val handleLengthDp = intPreferencesKey("${prefix}_handle_length_dp")
-        val handleThicknessDp = intPreferencesKey("${prefix}_handle_thickness_dp")
-        val handleOpacity = floatPreferencesKey("${prefix}_handle_opacity")
-        val handleColorArgb = longPreferencesKey("${prefix}_handle_color_argb")
-        val sensitivity = floatPreferencesKey("${prefix}_sensitivity")
-        val hudSizeDp = intPreferencesKey("${prefix}_hud_size_dp")
-        val hudPosition = stringPreferencesKey("${prefix}_hud_position")
-    }
-
-    private companion object {
-        val PortraitKeys = ProfileKeys("portrait")
-        val LandscapeKeys = ProfileKeys("landscape")
     }
 }

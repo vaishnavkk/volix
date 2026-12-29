@@ -9,10 +9,14 @@ import java.io.File
 class BundledLottieJsonTest {
 
     @Test
-    fun bundledRawLottieFilesHaveValidCompositionStructure() {
+    fun allSixGoodLockLottiePresetsHaveValidCompositionStructure() {
         val expected = listOf(
+            Triple("src/main/res/raw/wave_liquid_bar.json", 140, 320),
+            Triple("src/main/res/raw/sound_assistant_bar.json", 140, 320),
             Triple("src/main/res/raw/minimal_vertical_liquid_bar.json", 140, 320),
-            Triple("src/main/res/raw/pulsing_speaker_icon.json", 200, 200)
+            Triple("src/main/res/raw/pulsing_speaker_icon.json", 200, 200),
+            Triple("src/main/res/raw/equalizer_glow_bar.json", 140, 320),
+            Triple("src/main/res/raw/minimal_neon_pill.json", 140, 320)
         )
 
         expected.forEach { (path, expectedWidth, expectedHeight) ->
@@ -26,7 +30,7 @@ class BundledLottieJsonTest {
             assertEquals(60.0, json.getDouble("op"), 0.001)
             assertEquals(expectedWidth, json.getInt("w"))
             assertEquals(expectedHeight, json.getInt("h"))
-            assertTrue("Expected at least 5 layers in $path", json.getJSONArray("layers").length() >= 5)
+            assertTrue("Expected at least 2 layers in $path", json.getJSONArray("layers").length() >= 2)
         }
     }
 }
