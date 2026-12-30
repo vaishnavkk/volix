@@ -2,25 +2,32 @@ package com.vaishnavkk.volix.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val IndigoPrimary = Color(0xFF6B5CE7)
-val IndigoOnPrimary = Color(0xFFFFFFFF)
-val IndigoContainer = Color(0xFFE7E2FF)
-val IndigoOnContainer = Color(0xFF1F165A)
+// Light Mode — Monochrome + Signal Orange
+val SignalOrangeLight = Color(0xFFFF4D00)
+val SignalOrangeOnPrimaryLight = Color(0xFFFFFFFF)
+val LightBackground = Color(0xFFF4F4F5)
+val LightCardSurface = Color(0xFFFFFFFF)
+val LightCardBorder = Color(0xFFE4E4E7)
+val LightSegTrack = Color(0xFFE4E4E7)
+val LightActivePill = Color(0xFF18181B)
+val LightTextPrimary = Color(0xFF111111)
+val LightTextSecondary = Color(0xFF71717A)
 
-val CyanSecondary = Color(0xFF00A8C6)
-val CyanContainer = Color(0xFFCFF6FF)
-val CyanOnContainer = Color(0xFF003642)
+// OLED Dark Mode — Monochrome + Signal Orange
+val SignalOrangeOled = Color(0xFFFF5722)
+val SignalOrangeOnPrimaryOled = Color(0xFFFFFFFF)
+val OledBackground = Color(0xFF000000)
+val OledCardSurface = Color(0xFF121212)
+val OledCardBorder = Color(0xFF242424)
+val OledSegTrack = Color(0xFF0A0A0A)
+val OledActivePill = Color(0xFF27272A)
+val OledTextPrimary = Color(0xFFFAFAFA)
+val OledTextSecondary = Color(0xFFA1A1AA)
 
-val DarkIndigoPrimary = Color(0xFFBDB4FF)
-val DarkIndigoOnPrimary = Color(0xFF281F78)
-val DarkIndigoContainer = Color(0xFF3E35A3)
-val DarkIndigoOnContainer = Color(0xFFE7E2FF)
+val ErrorLight = Color(0xFFDC2626)
+val ErrorContainerLight = Color(0xFFFEE2E2)
+val OnErrorContainerLight = Color(0xFF7F1D1D)
 
-val DarkCyanSecondary = Color(0xFF4CE8F5)
-val DarkCyanContainer = Color(0xFF004F5E)
-val DarkCyanOnContainer = Color(0xFFC2F5FF)
-
-val LightBackground = Color(0xFFF6F7FB)
-val LightSurface = Color(0xFFFFFFFF)
-val DarkBackground = Color(0xFF0F1118)
-val DarkSurface = Color(0xFF181C27)
+val ErrorOled = Color(0xFFF87171)
+val ErrorContainerOled = Color(0xFF2A1212)
+val OnErrorContainerOled = Color(0xFFFECACA)

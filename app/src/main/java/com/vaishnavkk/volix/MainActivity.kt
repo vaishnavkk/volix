@@ -25,14 +25,6 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
 
-    private val openLottieDocumentLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            viewModel.importLottieFile(uri)
-        }
-    }
-
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) {
@@ -44,8 +36,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            VolixTheme {
-                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            VolixTheme(themeMode = uiState.settings.themeMode) {
                 val lifecycleOwner = LocalLifecycleOwner.current
 
                 DisposableEffect(lifecycleOwner) {
@@ -63,23 +55,15 @@ class MainActivity : ComponentActivity() {
                     onRequestOverlayPermission = ::openOverlayPermissionSettings,
                     onRequestNotificationPermission = ::requestNotificationPermission,
                     onToggleService = viewModel::setServiceEnabled,
-                    onHudModeChange = viewModel::setHudMode,
-                    onHandleThicknessChange = viewModel::setHandleThickness,
-                    onShowSpiritBuddyChange = viewModel::setShowSpiritBuddy,
+                    onVolumeStyleChange = viewModel::setVolumeStyle,
+                    onThemeModeChange = viewModel::setThemeMode,
+                    onShowBuddyChange = viewModel::setShowBuddy,
                     onEdgeSideChange = viewModel::setEdgeSide,
                     onSwipePositionChange = viewModel::setSwipePosition,
+                    onHandleThicknessChange = viewModel::setHandleThickness,
                     onHandleOpacityChange = viewModel::setHandleOpacity,
                     onHandleColorChange = viewModel::setHandleColorArgb,
                     onSensitivityChange = viewModel::setSensitivity,
-                    onSelectPreset = viewModel::selectPreset,
-                    onDeletePreset = viewModel::deleteCustomPreset,
-                    onImportLottieClick = ::launchLottiePicker,
-                    onOpenWebSearch = viewModel::openWebSearch,
-                    onCloseWebSearch = viewModel::closeWebSearch,
-                    onWebSearchQueryChange = viewModel::setWebSearchQuery,
-                    onWebSearchSubmit = viewModel::performWebSearch,
-                    onDownloadWebResult = viewModel::downloadWebResult,
-                    onImportDirectUrl = viewModel::importDirectWebUrl,
                     onAutoDetectStreamChange = viewModel::setAutoDetectStream,
                     onAutoStartOnBootChange = viewModel::setAutoStartOnBoot,
                     onAutoHideDelayChange = viewModel::setAutoHideDelay,
@@ -101,16 +85,5 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-    }
-
-    private fun launchLottiePicker() {
-        openLottieDocumentLauncher.launch(
-            arrayOf(
-                "application/json",
-                "application/zip",
-                "application/octet-stream",
-                "*/*"
-            )
-        )
     }
 }

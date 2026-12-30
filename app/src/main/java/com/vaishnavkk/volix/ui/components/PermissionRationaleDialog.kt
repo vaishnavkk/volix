@@ -12,11 +12,11 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,10 +27,6 @@ enum class PermissionRequestTarget {
     NOTIFICATION
 }
 
-/**
- * Mandatory pre-permission rationale dialog explaining both the persistent foreground
- * service notification and the screen-edge overlay permission before opening Android prompts.
- */
 @Composable
 fun PermissionRationaleDialog(
     target: PermissionRequestTarget,
@@ -39,77 +35,55 @@ fun PermissionRationaleDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Text(
                 text = if (target == PermissionRequestTarget.OVERLAY) {
-                    "Enable Edge Overlay & Background Service"
+                    "Enable the volume overlay"
                 } else {
-                    "Foreground Service Notification"
+                    "Allow notification"
                 }
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "Volix stays active to display the edge volume overlay instantly when you swipe from the screen edge.",
-                    style = MaterialTheme.typography.bodyMedium
+                    text = if (target == PermissionRequestTarget.OVERLAY) {
+                        "Volix needs permission to display the volume slider over other apps and stay ready in the background."
+                    } else {
+                        "Android requires a silent ongoing notification so Volix stays ready with quick Pause and Settings actions."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(14.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Info,
+                            imageVector = if (target == PermissionRequestTarget.OVERLAY) {
+                                Icons.Rounded.Info
+                            } else {
+                                Icons.Rounded.Notifications
+                            },
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "Display over other apps",
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = "Lets Volix attach the slim edge swipe handle and floating liquid glass volume bar over any app.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Notifications,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                        Text(
+                            text = if (target == PermissionRequestTarget.OVERLAY) {
+                                "Display over other apps"
+                            } else {
+                                "Silent persistent notification"
+                            },
+                            style = MaterialTheme.typography.titleSmall
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "Silent persistent notification",
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = "Required on Android 14+/15+ for foreground services so the system does not kill Volix. Includes Pause and Settings buttons.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
                     }
                 }
             }
@@ -118,27 +92,29 @@ fun PermissionRationaleDialog(
             Button(
                 onClick = onContinue,
                 shape = RoundedCornerShape(999.dp),
-                modifier = Modifier.heightIn(min = 46.dp)
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = androidx.compose.ui.graphics.Color.White
+                ),
+                modifier = Modifier.heightIn(min = 44.dp)
             ) {
                 Text(
                     text = if (target == PermissionRequestTarget.OVERLAY) {
                         "Continue to Settings"
                     } else {
-                        "Allow Notification"
-                    },
-                    modifier = Modifier.padding(horizontal = 4.dp)
+                        "Allow"
+                    }
                 )
             }
         },
         dismissButton = {
-            FilledTonalButton(
+            TextButton(
                 onClick = onDismiss,
-                shape = RoundedCornerShape(999.dp),
-                modifier = Modifier.heightIn(min = 46.dp)
+                modifier = Modifier.heightIn(min = 44.dp)
             ) {
                 Text(
                     text = "Not now",
-                    modifier = Modifier.padding(horizontal = 4.dp)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

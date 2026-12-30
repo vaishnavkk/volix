@@ -14,9 +14,6 @@
     <!-- Required on Android 13+ to display the mandatory persistent foreground notification -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Required for in-app Lottie web search and downloading animations -->
-    <uses-permission android:name="android.permission.INTERNET" />
-
     <application
         android:name=".VolixApp"
         android:allowBackup="true"

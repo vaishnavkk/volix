@@ -1,52 +1,87 @@
 package com.vaishnavkk.volix.ui.theme
 
-import android.os.Build
+import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import com.vaishnavkk.volix.data.model.AppThemeMode
 
 private val LightColors = lightColorScheme(
-    primary = IndigoPrimary,
-    onPrimary = IndigoOnPrimary,
-    primaryContainer = IndigoContainer,
-    onPrimaryContainer = IndigoOnContainer,
-    secondary = CyanSecondary,
-    secondaryContainer = CyanContainer,
-    onSecondaryContainer = CyanOnContainer,
+    primary = SignalOrangeLight,
+    onPrimary = SignalOrangeOnPrimaryLight,
+    primaryContainer = LightActivePill,
+    onPrimaryContainer = Color.White,
+    secondary = LightActivePill,
+    onSecondary = Color.White,
+    secondaryContainer = LightSegTrack,
+    onSecondaryContainer = LightTextPrimary,
     background = LightBackground,
-    surface = LightSurface
+    onBackground = LightTextPrimary,
+    surface = LightCardSurface,
+    onSurface = LightTextPrimary,
+    surfaceVariant = LightSegTrack,
+    onSurfaceVariant = LightTextSecondary,
+    outline = LightCardBorder,
+    outlineVariant = LightCardBorder,
+    error = ErrorLight,
+    errorContainer = ErrorContainerLight,
+    onErrorContainer = OnErrorContainerLight
 )
 
-private val DarkColors = darkColorScheme(
-    primary = DarkIndigoPrimary,
-    onPrimary = DarkIndigoOnPrimary,
-    primaryContainer = DarkIndigoContainer,
-    onPrimaryContainer = DarkIndigoOnContainer,
-    secondary = DarkCyanSecondary,
-    secondaryContainer = DarkCyanContainer,
-    onSecondaryContainer = DarkCyanOnContainer,
-    background = DarkBackground,
-    surface = DarkSurface
+private val OledDarkColors = darkColorScheme(
+    primary = SignalOrangeOled,
+    onPrimary = SignalOrangeOnPrimaryOled,
+    primaryContainer = OledActivePill,
+    onPrimaryContainer = Color.White,
+    secondary = OledActivePill,
+    onSecondary = Color.White,
+    secondaryContainer = OledSegTrack,
+    onSecondaryContainer = OledTextPrimary,
+    background = OledBackground,
+    onBackground = OledTextPrimary,
+    surface = OledCardSurface,
+    onSurface = OledTextPrimary,
+    surfaceVariant = OledSegTrack,
+    onSurfaceVariant = OledTextSecondary,
+    outline = OledCardBorder,
+    outlineVariant = OledCardBorder,
+    error = ErrorOled,
+    errorContainer = ErrorContainerOled,
+    onErrorContainer = OnErrorContainerOled
 )
 
 @Composable
 fun VolixTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val isDark = when (themeMode) {
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.OLED -> true
+        AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
+    val colorScheme = if (isDark) OledDarkColors else LightColors
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            @Suppress("DEPRECATION")
+            window.statusBarColor = colorScheme.background.toArgb()
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = colorScheme.background.toArgb()
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !isDark
+                isAppearanceLightNavigationBars = !isDark
+            }
         }
-        darkTheme -> DarkColors
-        else -> LightColors
     }
 
     MaterialTheme(

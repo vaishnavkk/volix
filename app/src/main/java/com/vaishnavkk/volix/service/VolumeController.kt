@@ -49,17 +49,31 @@ class VolumeController(context: Context) {
     }
 
     /**
+     * Shows Android's native system volume UI without changing the current step.
+     */
+    fun triggerSystemUi(streamType: Int) {
+        try {
+            audioManager.adjustStreamVolume(streamType, AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI)
+        } catch (_: SecurityException) {
+            // Ignore restricted stream adjustments
+        }
+    }
+
+    /**
      * Applies [targetStep] only when crossing an integer step boundary.
+     * When [showSystemUi] is true, Android's native system volume slider is displayed.
      */
     fun applyStep(
         streamType: Int,
         lastAppliedStep: Int,
-        targetStep: Int
+        targetStep: Int,
+        showSystemUi: Boolean = false
     ): Boolean {
         if (targetStep == lastAppliedStep) return false
 
+        val flags = if (showSystemUi) AudioManager.FLAG_SHOW_UI else 0
         return try {
-            audioManager.setStreamVolume(streamType, targetStep, 0)
+            audioManager.setStreamVolume(streamType, targetStep, flags)
             true
         } catch (_: SecurityException) {
             false

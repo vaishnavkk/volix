@@ -13,7 +13,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import com.vaishnavkk.volix.data.model.EdgeSide
 import com.vaishnavkk.volix.data.model.HandleThickness
-import com.vaishnavkk.volix.data.model.HudMode
+import com.vaishnavkk.volix.data.model.VolumeStyle
 import com.vaishnavkk.volix.service.logic.DisplayRotation
 import com.vaishnavkk.volix.service.logic.HudShape
 import com.vaishnavkk.volix.service.logic.OrientationPositionCalculator
@@ -21,10 +21,6 @@ import com.vaishnavkk.volix.service.logic.OverlayAnchor
 import com.vaishnavkk.volix.service.logic.OverlayRect
 import com.vaishnavkk.volix.service.logic.ScreenBounds
 
-/**
- * Bridges WindowMetrics (API 30+), safe display fallback (API 26–29), and DisplayRotation
- * with tight physical-edge WindowManager.LayoutParams bounds (no auto-recentering on rotation).
- */
 class OrientationLayoutManager(
     private val context: Context,
     private val windowManager: WindowManager
@@ -77,7 +73,6 @@ class OrientationLayoutManager(
         baseOverlayParams(rect, extraFlags = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
 
     fun computeHandleRect(
-        mode: HudMode,
         edgeSide: EdgeSide,
         handleThickness: HandleThickness = HandleThickness.STANDARD,
         relativeEdgePosition: Float = OrientationPositionCalculator.DEFAULT_RELATIVE_EDGE_POSITION,
@@ -86,32 +81,44 @@ class OrientationLayoutManager(
         OrientationPositionCalculator.calculateHandleRect(
             bounds = currentScreenBounds(),
             density = density,
-            mode = mode,
             edgeSide = edgeSide,
             handleThickness = handleThickness,
             relativeEdgePosition = relativeEdgePosition,
             invertEdgeAxis = invertEdgeAxis
         )
 
+    fun computeBulgeRect(
+        edgeSide: EdgeSide,
+        relativeEdgePosition: Float = OrientationPositionCalculator.DEFAULT_RELATIVE_EDGE_POSITION,
+        invertEdgeAxis: Boolean = false
+    ): OverlayRect =
+        OrientationPositionCalculator.calculateBulgeRect(
+            bounds = currentScreenBounds(),
+            density = density,
+            edgeSide = edgeSide,
+            relativeEdgePosition = relativeEdgePosition,
+            invertEdgeAxis = invertEdgeAxis
+        )
+
     fun computeHudRect(
-        mode: HudMode,
+        style: VolumeStyle,
         edgeSide: EdgeSide,
         hudShape: HudShape,
         handleThickness: HandleThickness = HandleThickness.STANDARD,
         relativeEdgePosition: Float = OrientationPositionCalculator.DEFAULT_RELATIVE_EDGE_POSITION,
         invertEdgeAxis: Boolean = false,
-        includeSpiritBuddy: Boolean = false
+        includeBuddy: Boolean = false
     ): OverlayRect =
         OrientationPositionCalculator.calculateHudRect(
             bounds = currentScreenBounds(),
             density = density,
-            mode = mode,
+            style = style,
             edgeSide = edgeSide,
             hudShape = hudShape,
             handleThickness = handleThickness,
             relativeEdgePosition = relativeEdgePosition,
             invertEdgeAxis = invertEdgeAxis,
-            includeSpiritBuddy = includeSpiritBuddy
+            includeBuddy = includeBuddy
         )
 
     fun updateLayoutParams(params: WindowManager.LayoutParams, rect: OverlayRect) {

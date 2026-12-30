@@ -33,6 +33,7 @@ import com.vaishnavkk.volix.VolixApp
 import com.vaishnavkk.volix.data.model.EdgeSide
 import com.vaishnavkk.volix.data.model.OverlaySettings
 import com.vaishnavkk.volix.data.model.SwipePosition
+import com.vaishnavkk.volix.data.model.VolumeStyle
 import com.vaishnavkk.volix.service.logic.DisplayRotation
 import com.vaishnavkk.volix.service.logic.EffectiveEdgeLayout
 import com.vaishnavkk.volix.service.logic.OrientationPositionCalculator
@@ -50,10 +51,7 @@ import kotlin.math.roundToInt
 
 /**
  * Persistent foreground service (`specialUse` on Android 14+/15+) hosting the conflict-free
- * inset screen-edge swipe handle and zero-delay liquid-glass floating volume overlay.
- *
- * Preserves the handle/bar's exact relative edge position across ROTATION_0 / 90 / 180 / 270
- * without auto-recentering to the middle on rotation.
+ * inset edge handle and the iOS / One UI / Liquid Bar volume overlay.
  */
 class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
 
@@ -73,6 +71,7 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
     private var handleLayoutChangeListener: View.OnLayoutChangeListener? = null
     private var isHandleAttached = false
     private var isVolumeReceiverRegistered = false
+    private var observingSettings = false
 
     private var currentSettings: OverlaySettings = OverlaySettings()
     private var lastRotation: DisplayRotation? = null
@@ -114,14 +113,11 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
         gestureHandler = EdgeGestureHandler(this, this)
         displayManager = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
 
-        val app = application as VolixApp
         hudOverlay = VolumeHudOverlay(
             context = this,
             windowManager = windowManager,
             layoutManager = layoutManager,
-            lottieFileManager = app.lottieFileManager,
-            scope = serviceScope,
-            onEffectivePresetChanged = ::applyActiveLayout
+            scope = serviceScope
         )
 
         lastRotation = layoutManager.currentDisplayRotation()
@@ -132,13 +128,13 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        return when (intent?.action) {
             ACTION_STOP -> {
                 serviceScope.launch {
                     (application as VolixApp).settingsRepository.setServiceEnabled(false)
                 }
                 stopSelf()
-                return START_NOT_STICKY
+                START_NOT_STICKY
             }
 
             else -> {
@@ -150,7 +146,7 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
                 _isRunning.value = true
                 ensureOverlaysAttached()
                 observeSettings()
-                return START_STICKY
+                START_STICKY
             }
         }
     }
@@ -158,7 +154,7 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         lastRotation = layoutManager.currentDisplayRotation()
-        hudOverlay.refreshTheme()
+        hudOverlay.refreshTheme(currentSettings.themeMode)
         applyActiveLayout()
     }
 
@@ -181,6 +177,11 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
     override fun onGestureStart(): EdgeGestureHandler.VolumeSnapshot {
         val snapshot = volumeController.captureSnapshot(currentSettings.autoDetectStream)
         lastAppliedStep = snapshot.currentStep
+        if (currentSettings.volumeStyle == VolumeStyle.DEFAULT) {
+            volumeController.triggerSystemUi(snapshot.streamType)
+        } else {
+            hudOverlay.onGestureStarted()
+        }
         stateController.onDragStart(snapshot.initialProgress, snapshot.streamEnum)
         return snapshot
     }
@@ -188,14 +189,19 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
     override fun onVolumeScrub(
         snapshot: EdgeGestureHandler.VolumeSnapshot,
         progress: Float,
-        targetStep: Int
+        targetStep: Int,
+        overscroll: Float
     ) {
-        // Lock visual fill + percentage + Lottie directly to finger before AudioManager IPC.
+        val useSystemUi = currentSettings.volumeStyle == VolumeStyle.DEFAULT
         stateController.onDragScrub(progress)
+        if (!useSystemUi) {
+            hudOverlay.onOverscroll(overscroll)
+        }
         val changed = volumeController.applyStep(
             streamType = snapshot.streamType,
             lastAppliedStep = lastAppliedStep,
-            targetStep = targetStep
+            targetStep = targetStep,
+            showSystemUi = useSystemUi
         )
         if (changed) {
             lastAppliedStep = targetStep
@@ -204,8 +210,16 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
 
     override fun onGestureEnd() {
         lastAppliedStep = -1
+        val useSystemUi = currentSettings.volumeStyle == VolumeStyle.DEFAULT
+        if (!useSystemUi) {
+            hudOverlay.onGestureEnded()
+        }
         stateController.onDragEnd(SystemClock.uptimeMillis())
-        hudOverlay.scheduleHide(currentSettings.autoHideDelay.millis) {
+        if (!useSystemUi) {
+            hudOverlay.scheduleHide(currentSettings.autoHideDelay.millis) {
+                stateController.onHide()
+            }
+        } else {
             stateController.onHide()
         }
     }
@@ -213,8 +227,7 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
     override fun onHandleReposition(screenCenterAlongEdgePx: Float) {
         val (_, effective) = resolveEffectiveLayout()
         val bounds = layoutManager.currentScreenBounds()
-        val mode = currentSettings.hudMode
-        val lengthPx = (OrientationPositionCalculator.handleLengthDp(mode) * layoutManager.density)
+        val lengthPx = (OrientationPositionCalculator.DEFAULT_HANDLE_LENGTH_DP * layoutManager.density)
             .roundToInt().coerceAtLeast(1)
 
         relativeEdgePosition = if (effective.edgeSide == EdgeSide.LEFT || effective.edgeSide == EdgeSide.RIGHT) {
@@ -239,8 +252,6 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
 
     // ---- Private helpers ----
 
-    private var observingSettings = false
-
     private fun observeUiState() {
         serviceScope.launch {
             stateController.state.collect { state ->
@@ -260,7 +271,6 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
                     lastSwipePosition = settings.swipePosition
                     relativeEdgePosition = settings.swipePosition.relativePosition
                 }
-                hudOverlay.applyPreset(settings.activePreset)
                 applyActiveLayout()
             }
         }
@@ -298,12 +308,10 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
 
     private fun ensureOverlaysAttached() {
         val (rotation, effective) = resolveEffectiveLayout()
-        val mode = currentSettings.hudMode
-        stateController.onConfigUpdated(mode, effective.edgeSide, rotation)
+        stateController.onConfigUpdated(currentSettings.volumeStyle, effective.edgeSide, rotation)
 
         if (!isHandleAttached) {
             val rect = layoutManager.computeHandleRect(
-                mode = mode,
                 edgeSide = effective.edgeSide,
                 handleThickness = currentSettings.handleThickness,
                 relativeEdgePosition = relativeEdgePosition,
@@ -332,32 +340,35 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
             }
         }
 
-        val source = hudOverlay.effectivePreset.source
-        val hudShape = OrientationPositionCalculator.resolveHudShape(source, effective.barRotationDegrees)
-        val contentRotation = OrientationPositionCalculator.resolveContentRotationDegrees(source, effective.barRotationDegrees)
+        val hudShape = OrientationPositionCalculator.resolveHudShape(effective.barRotationDegrees)
         hudOverlay.attach(
-            initialRect = layoutManager.computeHudRect(
-                mode = mode,
+            initialHudRect = layoutManager.computeHudRect(
+                style = currentSettings.volumeStyle,
                 edgeSide = effective.edgeSide,
                 hudShape = hudShape,
                 handleThickness = currentSettings.handleThickness,
                 relativeEdgePosition = relativeEdgePosition,
                 invertEdgeAxis = effective.invertEdgeAxis,
-                includeSpiritBuddy = currentSettings.showSpiritBuddy
+                includeBuddy = currentSettings.showBuddy
             ),
+            initialBulgeRect = layoutManager.computeBulgeRect(
+                edgeSide = effective.edgeSide,
+                relativeEdgePosition = relativeEdgePosition,
+                invertEdgeAxis = effective.invertEdgeAxis
+            ),
+            initialEdgeSide = effective.edgeSide,
             initialShape = hudShape,
-            initialContentRotationDegrees = contentRotation,
-            initialMode = mode,
-            initialShowSoundSprite = currentSettings.showSpiritBuddy
+            initialContentRotationDegrees = effective.barRotationDegrees,
+            initialStyle = currentSettings.volumeStyle,
+            initialThemeMode = currentSettings.themeMode,
+            initialShowBuddy = currentSettings.showBuddy
         )
-        hudOverlay.applyPreset(currentSettings.activePreset)
         applyActiveLayout()
     }
 
     private fun applyActiveLayout() {
         val (rotation, effective) = resolveEffectiveLayout()
-        val mode = currentSettings.hudMode
-        stateController.onConfigUpdated(mode, effective.edgeSide, rotation)
+        stateController.onConfigUpdated(currentSettings.volumeStyle, effective.edgeSide, rotation)
 
         gestureHandler.edgeSide = effective.edgeSide
         gestureHandler.increaseOnPositiveDelta = effective.increaseOnPositiveDelta
@@ -367,7 +378,6 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
         val params = handleParams
         if (view != null && params != null && isHandleAttached) {
             val handleRect = layoutManager.computeHandleRect(
-                mode = mode,
                 edgeSide = effective.edgeSide,
                 handleThickness = currentSettings.handleThickness,
                 relativeEdgePosition = relativeEdgePosition,
@@ -386,23 +396,28 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
             }
         }
 
-        val source = hudOverlay.effectivePreset.source
-        val hudShape = OrientationPositionCalculator.resolveHudShape(source, effective.barRotationDegrees)
-        val contentRotation = OrientationPositionCalculator.resolveContentRotationDegrees(source, effective.barRotationDegrees)
+        val hudShape = OrientationPositionCalculator.resolveHudShape(effective.barRotationDegrees)
         hudOverlay.updateLayout(
-            rect = layoutManager.computeHudRect(
-                mode = mode,
+            hudRect = layoutManager.computeHudRect(
+                style = currentSettings.volumeStyle,
                 edgeSide = effective.edgeSide,
                 hudShape = hudShape,
                 handleThickness = currentSettings.handleThickness,
                 relativeEdgePosition = relativeEdgePosition,
                 invertEdgeAxis = effective.invertEdgeAxis,
-                includeSpiritBuddy = currentSettings.showSpiritBuddy
+                includeBuddy = currentSettings.showBuddy
             ),
+            bulgeRect = layoutManager.computeBulgeRect(
+                edgeSide = effective.edgeSide,
+                relativeEdgePosition = relativeEdgePosition,
+                invertEdgeAxis = effective.invertEdgeAxis
+            ),
+            edgeSide = effective.edgeSide,
             shape = hudShape,
-            contentRotationDegrees = contentRotation,
-            mode = mode,
-            showSoundSprite = currentSettings.showSpiritBuddy
+            contentRotationDegrees = effective.barRotationDegrees,
+            style = currentSettings.volumeStyle,
+            themeMode = currentSettings.themeMode,
+            showBuddy = currentSettings.showBuddy
         )
     }
 
@@ -415,10 +430,9 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
             Color.green(baseColor),
             Color.blue(baseColor)
         )
-        val mode = currentSettings.hudMode
         val cornerPx = (minOf(
-            OrientationPositionCalculator.handleThicknessDp(mode, currentSettings.handleThickness),
-            OrientationPositionCalculator.handleLengthDp(mode)
+            OrientationPositionCalculator.handleThicknessDp(currentSettings.handleThickness),
+            OrientationPositionCalculator.DEFAULT_HANDLE_LENGTH_DP
         ) * layoutManager.density) / 2f
         view.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -495,10 +509,6 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
             .setSmallIcon(R.drawable.ic_volume_notification)
             .setContentTitle(getString(R.string.notification_title))
             .setContentText(getString(R.string.notification_text))
-            .setStyle(
-                NotificationCompat.BigTextStyle()
-                    .bigText(getString(R.string.notification_text))
-            )
             .setOngoing(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)

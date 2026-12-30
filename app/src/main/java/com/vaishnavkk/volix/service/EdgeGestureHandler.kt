@@ -9,18 +9,13 @@ import android.view.ViewConfiguration
 import com.vaishnavkk.volix.data.model.AudioStreamType
 import com.vaishnavkk.volix.data.model.EdgeSide
 import com.vaishnavkk.volix.service.logic.GestureLockResult
+import com.vaishnavkk.volix.service.logic.IosMorphTimeline
 import com.vaishnavkk.volix.service.logic.VolumeStepMapper
 import kotlin.math.hypot
 
 /**
- * Zero-delay direct-touch edge gesture handler.
- *
- * - Normal swipe: locks past [ViewConfiguration.getScaledTouchSlop] along the active axis and
- *   maps every MotionEvent directly 1:1 to normalized volume progress [0f, 1f] with zero
- *   interpolation, easing, or smoothing filters.
- * - Stationary long-press: allows dragging the handle along the edge to place it wherever
- *   the user prefers (e.g., near physical volume buttons); that relative edge position is
- *   then preserved faithfully across all portrait & landscape rotations.
+ * Zero-delay direct-touch edge gesture handler with optional rubber-band overscroll feedback
+ * for the iOS slider style and stationary long-press repositioning along the active edge.
  */
 class EdgeGestureHandler(
     context: Context,
@@ -29,7 +24,7 @@ class EdgeGestureHandler(
 
     interface Listener {
         fun onGestureStart(): VolumeSnapshot
-        fun onVolumeScrub(snapshot: VolumeSnapshot, progress: Float, targetStep: Int)
+        fun onVolumeScrub(snapshot: VolumeSnapshot, progress: Float, targetStep: Int, overscroll: Float)
         fun onGestureEnd()
         fun onHandleReposition(screenCenterAlongEdgePx: Float)
     }
@@ -109,7 +104,6 @@ class EdgeGestureHandler(
                         handler.removeCallbacks(longPressRunnable)
                         val snapshot = listener.onGestureStart()
                         activeSnapshot = snapshot
-                        // Map finger travel directly 1:1 from ACTION_DOWN on the very first locked frame.
                         dispatchMapped(snapshot, dx, dy)
                     }
                     return lockState != GestureLockResult.CANCELLED_WRONG_AXIS
@@ -161,7 +155,12 @@ class EdgeGestureHandler(
             maxVolume = snapshot.maxStep,
             increaseOnPositiveDelta = increaseOnPositiveDelta
         )
-        listener.onVolumeScrub(snapshot, mapped.progress, mapped.step)
+        val axisDelta = if (edgeSide == EdgeSide.LEFT || edgeSide == EdgeSide.RIGHT) dy else dx
+        val signedDelta = if (increaseOnPositiveDelta) axisDelta else -axisDelta
+        val effectiveRange = (travelRangePx / sensitivity.coerceIn(0.5f, 2.5f)).coerceAtLeast(1f)
+        val rawFraction = snapshot.initialProgress + (signedDelta / effectiveRange)
+        val overscroll = IosMorphTimeline.rubberBandOverscroll(rawFraction)
+        listener.onVolumeScrub(snapshot, mapped.progress, mapped.step, overscroll)
     }
 
     private fun reset() {

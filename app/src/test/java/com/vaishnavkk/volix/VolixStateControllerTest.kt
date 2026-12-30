@@ -2,7 +2,7 @@ package com.vaishnavkk.volix
 
 import com.vaishnavkk.volix.data.model.AudioStreamType
 import com.vaishnavkk.volix.data.model.EdgeSide
-import com.vaishnavkk.volix.data.model.HudMode
+import com.vaishnavkk.volix.data.model.VolumeStyle
 import com.vaishnavkk.volix.service.logic.DisplayRotation
 import com.vaishnavkk.volix.service.logic.VolixStateController
 import org.junit.Assert.assertEquals
@@ -69,12 +69,12 @@ class VolixStateControllerTest {
     }
 
     @Test
-    fun configUpdatedTracksHudModeEdgeSideAndRotation() {
+    fun configUpdatedTracksStyleEdgeSideAndRotation() {
         val controller = VolixStateController()
-        assertEquals(HudMode.STANDARD, controller.state.value.hudMode)
+        assertEquals(VolumeStyle.DEFAULT, controller.state.value.style)
 
-        controller.onConfigUpdated(HudMode.COMPACT, EdgeSide.LEFT, DisplayRotation.ROTATION_90)
-        assertEquals(HudMode.COMPACT, controller.state.value.hudMode)
+        controller.onConfigUpdated(VolumeStyle.ONE_UI, EdgeSide.LEFT, DisplayRotation.ROTATION_90)
+        assertEquals(VolumeStyle.ONE_UI, controller.state.value.style)
         assertEquals(EdgeSide.LEFT, controller.state.value.edgeSide)
         assertEquals(DisplayRotation.ROTATION_90, controller.state.value.rotation)
     }

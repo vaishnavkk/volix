@@ -1,5 +1,6 @@
 package com.vaishnavkk.volix.service
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -7,18 +8,22 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
+import android.view.animation.LinearInterpolator
 import kotlin.math.abs
 import kotlin.math.min
+import kotlin.math.sin
 
 /**
- * Optional playful blob sound sprite hovering above the floating volume pill.
+ * Enhanced Buddy companion hovering above the volume slider.
  *
- * Implements the Figma spec behavior:
- * - Upright (0°) in every rotation including landscape
- * - Closed quiet eyes at 0% (muted)
- * - Perks up and stretches slightly while volume rises
- * - Lowers and softens slightly while volume falls
- * - Settles cleanly without bouncing at 0% and 100%
+ * - Upright (0°) in every display rotation including landscape
+ * - Gentle idle breathing motion when visible
+ * - Expressive volume moods:
+ *   - 0% (Muted): sleepy closed eyes, muted slate body, subtle slump
+ *   - 1–39% (Quiet): soft calm rounded eyes, subtle smile
+ *   - 40–79% (Active): Signal Orange body, lively velocity tilt, blush cheeks
+ *   - 80–100% (Loud): happy curved ^ ^ eyes + pulsing floating sound-wave dots
+ * - Pure spring squash/stretch runs independently so the slider bar itself stays 1:1 zero-delay.
  */
 class SoundSpriteView @JvmOverloads constructor(
     context: Context,
@@ -38,15 +43,20 @@ class SoundSpriteView @JvmOverloads constructor(
     }
     private val cheekPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.argb(95, 255, 255, 255)
+    }
+    private val puffPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
     }
     private val bodyRect = RectF()
+    private val arcRect = RectF()
 
     private var volumeFraction: Float = 0.5f
-    private var deltaDirection: Float = 0f // -1f..1f (negative=down, positive=up, 0=idle)
-    private var bodyColor: Int = Color.rgb(107, 92, 231)
-    private var mutedBgColor: Int = Color.rgb(220, 224, 238)
-    private var mutedInkColor: Int = Color.rgb(74, 80, 102)
+    private var deltaDirection: Float = 0f
+    private var breathePhase: Float = 0f
+    private var bodyColor: Int = Color.rgb(255, 87, 34) // Signal Orange #FF5722
+    private var mutedBgColor: Int = Color.rgb(228, 228, 231)
+    private var mutedInkColor: Int = Color.rgb(63, 63, 70)
+    private var breatheAnimator: ValueAnimator? = null
 
     private val settleRunnable = Runnable {
         if (deltaDirection != 0f) {
@@ -68,17 +78,50 @@ class SoundSpriteView @JvmOverloads constructor(
         volumeFraction = clamped
 
         if (abs(delta) > 0.002f) {
-            deltaDirection = (delta * 8f).coerceIn(-1f, 1f)
+            deltaDirection = (delta * 9f).coerceIn(-1f, 1f)
             removeCallbacks(settleRunnable)
-            // Settle back to calm idle shortly after change stops (no bouncing at 0% / 100%).
             postDelayed(settleRunnable, SETTLE_DELAY_MS)
         }
         invalidate()
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        startBreathing()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility == VISIBLE && isAttachedToWindow) {
+            startBreathing()
+        } else {
+            stopBreathing()
+        }
+    }
+
     override fun onDetachedFromWindow() {
         removeCallbacks(settleRunnable)
+        stopBreathing()
         super.onDetachedFromWindow()
+    }
+
+    private fun startBreathing() {
+        if (breatheAnimator?.isRunning == true) return
+        breatheAnimator = ValueAnimator.ofFloat(0f, (Math.PI * 2.0).toFloat()).apply {
+            duration = 2200L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            addUpdateListener { anim ->
+                breathePhase = anim.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    private fun stopBreathing() {
+        breatheAnimator?.cancel()
+        breatheAnimator = null
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -87,63 +130,109 @@ class SoundSpriteView @JvmOverloads constructor(
         if (w <= 0f || h <= 0f) return
 
         val isMuted = volumeFraction <= 0.01f
+        val isNeutralQuiet = volumeFraction < 0.40f
+        val isLoud = volumeFraction >= 0.80f
         val isBoundary = isMuted || volumeFraction >= 0.99f
         val reaction = if (isBoundary) 0f else deltaDirection
+        val breathe = sin(breathePhase.toDouble()).toFloat()
 
-        val baseH = min(h * 0.86f, w * 0.78f)
+        val baseH = min(h * 0.78f, w * 0.68f)
         val baseW = baseH * 1.18f
 
-        // Subtle squash/stretch responding immediately to direction
         val scaleY = when {
-            isMuted -> 0.84f
-            reaction > 0f -> 1f + reaction * 0.14f
-            reaction < 0f -> 1f + reaction * 0.10f
-            else -> 1f
+            isMuted -> 0.86f + breathe * 0.025f
+            reaction > 0f -> 1f + reaction * 0.14f + breathe * 0.03f
+            reaction < 0f -> 1f + reaction * 0.10f + breathe * 0.03f
+            else -> 1f + breathe * 0.04f
         }
-        val scaleX = 1f / (scaleY * 0.92f + 0.08f)
-        val drawW = (baseW * scaleX).coerceAtMost(w * 0.96f)
-        val drawH = (baseH * scaleY).coerceAtMost(h * 0.96f)
+        val scaleX = 1f / (scaleY * 0.90f + 0.10f)
+        val drawW = (baseW * scaleX).coerceAtMost(w * 0.88f)
+        val drawH = (baseH * scaleY).coerceAtMost(h * 0.88f)
 
         val cx = w / 2f
-        val verticalShift = when {
-            isMuted -> h * 0.08f
-            reaction > 0f -> -reaction * h * 0.06f
+        val shiftY = when {
+            isMuted -> h * 0.09f
+            reaction > 0f -> -reaction * h * 0.07f
             reaction < 0f -> -reaction * h * 0.04f
-            else -> 0f
+            else -> breathe * h * 0.025f
         }
-        val cy = h / 2f + verticalShift
+        val cy = h / 2f + h * 0.04f + shiftY
+        val tiltDegrees = reaction * 8f
+
+        val save = canvas.save()
+        canvas.rotate(tiltDegrees, cx, cy)
 
         bodyRect.set(cx - drawW / 2f, cy - drawH / 2f, cx + drawW / 2f, cy + drawH / 2f)
-        bodyPaint.color = if (isMuted) mutedBgColor else bodyColor
+        // 0% Muted and 1–39% Quiet stay neutral monochrome; >= 40% Active/Loud shifts to Signal Orange
+        bodyPaint.color = if (isNeutralQuiet) mutedBgColor else bodyColor
         canvas.drawRoundRect(bodyRect, drawH * 0.48f, drawH * 0.48f, bodyPaint)
 
         val eyeOffsetX = drawW * 0.21f
-        val eyeY = cy - drawH * 0.05f
-        val inkColor = if (isMuted) mutedInkColor else Color.WHITE
+        val eyeY = cy - drawH * 0.06f
+        val inkColor = if (isNeutralQuiet) mutedInkColor else Color.WHITE
+        eyePaint.color = inkColor
+        strokePaint.color = inkColor
+        strokePaint.strokeWidth = drawH * 0.085f
 
-        if (isMuted) {
-            // Closed quiet eyes + tiny calm mouth line
-            strokePaint.color = inkColor
-            strokePaint.strokeWidth = drawH * 0.09f
-            val ew = drawW * 0.12f
-            canvas.drawLine(cx - eyeOffsetX - ew / 2f, eyeY, cx - eyeOffsetX + ew / 2f, eyeY, strokePaint)
-            canvas.drawLine(cx + eyeOffsetX - ew / 2f, eyeY, cx + eyeOffsetX + ew / 2f, eyeY, strokePaint)
-            canvas.drawLine(cx - ew * 0.35f, cy + drawH * 0.18f, cx + ew * 0.35f, cy + drawH * 0.18f, strokePaint)
-        } else {
-            eyePaint.color = inkColor
-            val eyeR = drawH * (if (reaction > 0.25f) 0.115f else 0.095f)
-            canvas.drawCircle(cx - eyeOffsetX, eyeY, eyeR, eyePaint)
-            canvas.drawCircle(cx + eyeOffsetX, eyeY, eyeR, eyePaint)
+        when {
+            isMuted -> {
+                // Sleepy closed line eyes + quiet mouth
+                val ew = drawW * 0.13f
+                canvas.drawLine(cx - eyeOffsetX - ew / 2f, eyeY, cx - eyeOffsetX + ew / 2f, eyeY, strokePaint)
+                canvas.drawLine(cx + eyeOffsetX - ew / 2f, eyeY, cx + eyeOffsetX + ew / 2f, eyeY, strokePaint)
+                canvas.drawLine(cx - ew * 0.35f, cy + drawH * 0.18f, cx + ew * 0.35f, cy + drawH * 0.18f, strokePaint)
+            }
 
-            // Soft cheeks
-            val cheekR = drawH * 0.06f
-            cheekPaint.color = Color.argb(if (volumeFraction >= 0.99f) 130 else 85, 255, 255, 255)
-            canvas.drawCircle(cx - eyeOffsetX * 1.48f, eyeY + drawH * 0.16f, cheekR, cheekPaint)
-            canvas.drawCircle(cx + eyeOffsetX * 1.48f, eyeY + drawH * 0.16f, cheekR, cheekPaint)
+            isLoud -> {
+                // Happy excited ^ ^ eyes + big open joy mouth
+                val arcW = drawW * 0.13f
+                val arcH = drawH * 0.14f
+                arcRect.set(cx - eyeOffsetX - arcW / 2f, eyeY - arcH / 2f, cx - eyeOffsetX + arcW / 2f, eyeY + arcH / 2f)
+                canvas.drawArc(arcRect, 195f, 150f, false, strokePaint)
+                arcRect.set(cx + eyeOffsetX - arcW / 2f, eyeY - arcH / 2f, cx + eyeOffsetX + arcW / 2f, eyeY + arcH / 2f)
+                canvas.drawArc(arcRect, 195f, 150f, false, strokePaint)
 
-            // Little dot mouth reacts to volume level
-            val mouthR = drawH * (0.045f + volumeFraction * 0.04f)
-            canvas.drawCircle(cx, cy + drawH * 0.17f, mouthR, eyePaint)
+                val cheekR = drawH * 0.075f
+                cheekPaint.color = Color.argb(135, 255, 255, 255)
+                canvas.drawCircle(cx - eyeOffsetX * 1.48f, eyeY + drawH * 0.18f, cheekR, cheekPaint)
+                canvas.drawCircle(cx + eyeOffsetX * 1.48f, eyeY + drawH * 0.18f, cheekR, cheekPaint)
+
+                canvas.drawCircle(cx, cy + drawH * 0.18f, drawH * 0.088f, eyePaint)
+            }
+
+            else -> {
+                val eyeR = drawH * (if (reaction > 0.2f) 0.112f else 0.092f)
+                canvas.drawCircle(cx - eyeOffsetX, eyeY, eyeR, eyePaint)
+                canvas.drawCircle(cx + eyeOffsetX, eyeY, eyeR, eyePaint)
+
+                val cheekR = drawH * 0.058f
+                cheekPaint.color = Color.argb(85, 255, 255, 255)
+                canvas.drawCircle(cx - eyeOffsetX * 1.46f, eyeY + drawH * 0.16f, cheekR, cheekPaint)
+                canvas.drawCircle(cx + eyeOffsetX * 1.46f, eyeY + drawH * 0.16f, cheekR, cheekPaint)
+
+                if (volumeFraction < 0.40f) {
+                    // Calm soft smile
+                    val smW = drawW * 0.12f
+                    val smH = drawH * 0.08f
+                    arcRect.set(cx - smW / 2f, cy + drawH * 0.11f, cx + smW / 2f, cy + drawH * 0.11f + smH)
+                    canvas.drawArc(arcRect, 15f, 150f, false, strokePaint)
+                } else {
+                    val mouthR = drawH * (0.048f + volumeFraction * 0.036f)
+                    canvas.drawCircle(cx, cy + drawH * 0.18f, mouthR, eyePaint)
+                }
+            }
+        }
+
+        canvas.restoreToCount(save)
+
+        // Pulsing floating energy dots around Buddy at high volume (>= 85%)
+        if (volumeFraction >= 0.85f) {
+            val pulse = 0.55f + 0.45f * sin((breathePhase * 2.0)).toFloat()
+            puffPaint.color = bodyColor
+            puffPaint.alpha = (180 * pulse).toInt().coerceIn(50, 220)
+            val r = min(w, h) * 0.055f * (0.85f + 0.25f * pulse)
+            canvas.drawCircle(cx - drawW * 0.58f, cy - drawH * 0.46f - pulse * 2f, r, puffPaint)
+            canvas.drawCircle(cx + drawW * 0.58f, cy - drawH * 0.46f - (1f - pulse) * 2f, r * 0.85f, puffPaint)
         }
     }
 

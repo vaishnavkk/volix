@@ -10,19 +10,16 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.vaishnavkk.volix.data.model.AppThemeMode
 import com.vaishnavkk.volix.data.model.AutoHideDelay
 import com.vaishnavkk.volix.data.model.EdgeSide
 import com.vaishnavkk.volix.data.model.HandleThickness
-import com.vaishnavkk.volix.data.model.HudMode
-import com.vaishnavkk.volix.data.model.LottiePreset
 import com.vaishnavkk.volix.data.model.OverlaySettings
-import com.vaishnavkk.volix.data.model.PresetSource
 import com.vaishnavkk.volix.data.model.SwipePosition
+import com.vaishnavkk.volix.data.model.VolumeStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.IOException
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -47,6 +44,14 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[Keys.SERVICE_ENABLED] = enabled }
     }
 
+    suspend fun setVolumeStyle(style: VolumeStyle) {
+        dataStore.edit { it[Keys.VOLUME_STYLE] = style.name }
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
     suspend fun setEdgeSide(edgeSide: EdgeSide) {
         val safeSide = if (edgeSide == EdgeSide.LEFT || edgeSide == EdgeSide.RIGHT) {
             edgeSide
@@ -60,16 +65,12 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[Keys.SWIPE_POSITION] = position.name }
     }
 
-    suspend fun setHudMode(mode: HudMode) {
-        dataStore.edit { it[Keys.HUD_MODE] = mode.name }
-    }
-
     suspend fun setHandleThickness(thickness: HandleThickness) {
         dataStore.edit { it[Keys.HANDLE_THICKNESS] = thickness.name }
     }
 
-    suspend fun setShowSpiritBuddy(enabled: Boolean) {
-        dataStore.edit { it[Keys.SHOW_SPIRIT_BUDDY] = enabled }
+    suspend fun setShowBuddy(enabled: Boolean) {
+        dataStore.edit { it[Keys.SHOW_BUDDY] = enabled }
     }
 
     suspend fun setHandleOpacity(opacity: Float) {
@@ -101,137 +102,70 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[Keys.AUTO_HIDE_DELAY] = delay.name }
     }
 
-    suspend fun setSelectedPresetId(presetId: String) {
-        dataStore.edit { it[Keys.SELECTED_PRESET_ID] = presetId }
-    }
-
-    suspend fun addCustomPreset(preset: LottiePreset) {
-        dataStore.edit { prefs ->
-            val current = decodeCustomPresets(prefs[Keys.CUSTOM_PRESETS_JSON]).toMutableList()
-            current.removeAll { it.id == preset.id }
-            current.add(preset)
-            prefs[Keys.CUSTOM_PRESETS_JSON] = encodeCustomPresets(current)
-            prefs[Keys.SELECTED_PRESET_ID] = preset.id
-        }
-    }
-
-    suspend fun removeCustomPreset(presetId: String) {
-        dataStore.edit { prefs ->
-            val current = decodeCustomPresets(prefs[Keys.CUSTOM_PRESETS_JSON]).toMutableList()
-            current.removeAll { it.id == presetId }
-            prefs[Keys.CUSTOM_PRESETS_JSON] = encodeCustomPresets(current)
-            if (prefs[Keys.SELECTED_PRESET_ID] == presetId) {
-                prefs[Keys.SELECTED_PRESET_ID] = LottiePreset.ID_LIQUID_BAR
-            }
-        }
-    }
-
     private fun Preferences.toOverlaySettings(): OverlaySettings {
-        val customPresets = decodeCustomPresets(this[Keys.CUSTOM_PRESETS_JSON])
-        val selectedId = this[Keys.SELECTED_PRESET_ID] ?: LottiePreset.ID_LIQUID_BAR
-        val resolvedSelectedId = if (
-            selectedId in LottiePreset.BUNDLED_IDS ||
-            customPresets.any { it.id == selectedId }
-        ) {
-            selectedId
-        } else {
-            LottiePreset.ID_LIQUID_BAR
-        }
+        val rawStyle = this[Keys.VOLUME_STYLE]
+        val volumeStyle = rawStyle
+            ?.let { name -> VolumeStyle.entries.firstOrNull { it.name == name } }
+            ?: run {
+                // Gracefully migrate legacy v1.x preset selection when upgrading
+                when (this[Keys.LEGACY_PRESET_ID]) {
+                    "bundled_liquid_bar" -> VolumeStyle.LIQUID_BAR
+                    "bundled_sound_assistant" -> VolumeStyle.ONE_UI
+                    else -> VolumeStyle.IOS
+                }
+            }
 
-        val rawEdge = this[Keys.EDGE_SIDE]
-        val edgeSide = rawEdge
+        val themeMode = this[Keys.THEME_MODE]
+            ?.let { name -> AppThemeMode.entries.firstOrNull { it.name == name } }
+            ?: AppThemeMode.SYSTEM
+
+        val edgeSide = this[Keys.EDGE_SIDE]
             ?.let { name -> EdgeSide.SELECTABLE.firstOrNull { it.name == name } }
             ?: EdgeSide.RIGHT
 
-        val rawPosition = this[Keys.SWIPE_POSITION]
-        val swipePosition = rawPosition
+        val swipePosition = this[Keys.SWIPE_POSITION]
             ?.let { name -> SwipePosition.entries.firstOrNull { it.name == name } }
             ?: SwipePosition.CENTER
 
-        val rawMode = this[Keys.HUD_MODE]
-        val hudMode = rawMode
-            ?.let { name -> HudMode.entries.firstOrNull { it.name == name } }
-            ?: HudMode.STANDARD
-
-        val rawThickness = this[Keys.HANDLE_THICKNESS]
-        val handleThickness = rawThickness
+        val handleThickness = this[Keys.HANDLE_THICKNESS]
             ?.let { name -> HandleThickness.entries.firstOrNull { it.name == name } }
             ?: HandleThickness.STANDARD
 
-        val rawDelay = this[Keys.AUTO_HIDE_DELAY]
-        val autoHideDelay = rawDelay
+        val autoHideDelay = this[Keys.AUTO_HIDE_DELAY]
             ?.let { name -> AutoHideDelay.entries.firstOrNull { it.name == name } }
             ?: AutoHideDelay.MEDIUM
 
         return OverlaySettings(
             serviceEnabled = this[Keys.SERVICE_ENABLED] ?: false,
+            volumeStyle = volumeStyle,
+            themeMode = themeMode,
             edgeSide = edgeSide,
             swipePosition = swipePosition,
-            hudMode = hudMode,
             handleThickness = handleThickness,
-            showSpiritBuddy = this[Keys.SHOW_SPIRIT_BUDDY] ?: false,
-            handleOpacity = this[Keys.HANDLE_OPACITY] ?: 0.35f,
-            handleColorArgb = this[Keys.HANDLE_COLOR_ARGB] ?: 0xFF6B5CE7L,
+            showBuddy = this[Keys.SHOW_BUDDY] ?: false,
+            handleOpacity = this[Keys.HANDLE_OPACITY] ?: 0.45f,
+            handleColorArgb = this[Keys.HANDLE_COLOR_ARGB] ?: 0xFFFF5722L,
             sensitivity = this[Keys.SENSITIVITY] ?: 1.0f,
             autoDetectStream = this[Keys.AUTO_DETECT_STREAM] ?: true,
             autoStartOnBoot = this[Keys.AUTO_START_ON_BOOT] ?: false,
-            autoHideDelay = autoHideDelay,
-            selectedPresetId = resolvedSelectedId,
-            customPresets = customPresets
+            autoHideDelay = autoHideDelay
         ).sanitized()
-    }
-
-    private fun encodeCustomPresets(presets: List<LottiePreset>): String {
-        val array = JSONArray()
-        presets.forEach { preset ->
-            val obj = JSONObject()
-                .put("id", preset.id)
-                .put("name", preset.name)
-                .put("path", preset.customFilePath ?: "")
-                .put("isZip", preset.isZip)
-            array.put(obj)
-        }
-        return array.toString()
-    }
-
-    private fun decodeCustomPresets(raw: String?): List<LottiePreset> {
-        if (raw.isNullOrBlank()) return emptyList()
-        return runCatching {
-            val array = JSONArray(raw)
-            buildList {
-                for (i in 0 until array.length()) {
-                    val obj = array.getJSONObject(i)
-                    val path = obj.optString("path").takeIf { it.isNotBlank() } ?: continue
-                    val id = obj.optString("id").takeIf { it.isNotBlank() } ?: continue
-                    val name = obj.optString("name").ifBlank { "Custom Animation" }
-                    add(
-                        LottiePreset(
-                            id = id,
-                            name = name,
-                            source = PresetSource.CUSTOM,
-                            customFilePath = path,
-                            isZip = obj.optBoolean("isZip", false)
-                        )
-                    )
-                }
-            }
-        }.getOrDefault(emptyList())
     }
 
     private object Keys {
         val SERVICE_ENABLED = booleanPreferencesKey("service_enabled")
+        val VOLUME_STYLE = stringPreferencesKey("volume_style")
+        val LEGACY_PRESET_ID = stringPreferencesKey("selected_preset_id")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
         val EDGE_SIDE = stringPreferencesKey("edge_side")
         val SWIPE_POSITION = stringPreferencesKey("swipe_position")
-        val HUD_MODE = stringPreferencesKey("hud_mode")
         val HANDLE_THICKNESS = stringPreferencesKey("handle_thickness")
-        val SHOW_SPIRIT_BUDDY = booleanPreferencesKey("show_sound_sprite")
+        val SHOW_BUDDY = booleanPreferencesKey("show_sound_sprite")
         val HANDLE_OPACITY = floatPreferencesKey("handle_opacity")
         val HANDLE_COLOR_ARGB = longPreferencesKey("handle_color_argb")
         val SENSITIVITY = floatPreferencesKey("sensitivity")
         val AUTO_DETECT_STREAM = booleanPreferencesKey("auto_detect_stream")
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
         val AUTO_HIDE_DELAY = stringPreferencesKey("auto_hide_delay")
-        val SELECTED_PRESET_ID = stringPreferencesKey("selected_preset_id")
-        val CUSTOM_PRESETS_JSON = stringPreferencesKey("custom_presets_json")
     }
 }
