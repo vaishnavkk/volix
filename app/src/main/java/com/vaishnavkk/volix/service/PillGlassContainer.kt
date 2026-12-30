@@ -70,20 +70,20 @@ class PillGlassContainer @JvmOverloads constructor(
     ) {
         isDarkSurface = isDark
         scrimBaseColor = if (isDark) {
-            ColorUtils.setAlphaComponent(baseColor, 208)
+            ColorUtils.setAlphaComponent(baseColor, 222)
         } else {
-            ColorUtils.setAlphaComponent(baseColor, 218)
+            ColorUtils.setAlphaComponent(baseColor, 228)
         }
         rimStartColor = if (isDark) {
-            Color.argb(150, 255, 255, 255)
+            Color.argb(185, 255, 255, 255)
         } else {
-            Color.argb(220, 255, 255, 255)
+            Color.argb(240, 255, 255, 255)
         }
-        rimMidColor = ColorUtils.setAlphaComponent(accentTint, if (isDark) 78 else 96)
+        rimMidColor = ColorUtils.setAlphaComponent(accentTint, if (isDark) 115 else 130)
         rimEndColor = if (isDark) {
-            Color.argb(95, 255, 255, 255)
+            Color.argb(120, 255, 255, 255)
         } else {
-            Color.argb(165, 255, 255, 255)
+            Color.argb(190, 255, 255, 255)
         }
         rebuildShaders(width, height)
         invalidate()
@@ -117,8 +117,8 @@ class PillGlassContainer @JvmOverloads constructor(
             w.toFloat(),
             h * 0.65f,
             intArrayOf(
-                Color.argb(if (isDarkSurface) 52 else 115, 255, 255, 255),
-                Color.argb(if (isDarkSurface) 10 else 28, 255, 255, 255),
+                Color.argb(if (isDarkSurface) 62 else 125, 255, 255, 255),
+                Color.argb(if (isDarkSurface) 14 else 34, 255, 255, 255),
                 Color.TRANSPARENT
             ),
             floatArrayOf(0f, 0.42f, 1f),
@@ -159,12 +159,12 @@ class PillGlassContainer @JvmOverloads constructor(
 
         canvas.restoreToCount(save)
 
-        // Crisp 1.25dp translucent gradient rim stroke tracing the pill outline
+        // Crisp 1.5dp translucent gradient rim stroke tracing the pill outline
         val strokeRadius = (radius - rimPaint.strokeWidth / 2f).coerceAtLeast(1f)
         canvas.drawRoundRect(strokeRect, strokeRadius, strokeRadius, rimPaint)
     }
 
     private companion object {
-        const val RIM_STROKE_DP = 1.25f
+        const val RIM_STROKE_DP = 1.5f
     }
 }

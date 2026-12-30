@@ -7,9 +7,9 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.airbnb.lottie.LottieComposition
 import com.vaishnavkk.volix.VolixApp
 import com.vaishnavkk.volix.data.WebLottieResult
+import com.vaishnavkk.volix.data.model.AutoHideDelay
 import com.vaishnavkk.volix.data.model.EdgeSide
 import com.vaishnavkk.volix.data.model.HandleThickness
 import com.vaishnavkk.volix.data.model.HudMode
@@ -29,9 +29,6 @@ data class MainUiState(
     val isServiceRunning: Boolean = false,
     val hasOverlayPermission: Boolean = false,
     val hasNotificationPermission: Boolean = true,
-    val previewProgress: Float = 0.65f,
-    val previewComposition: LottieComposition? = null,
-    val previewEffectivePreset: LottiePreset = LottiePreset.BUNDLED_LIQUID_BAR,
     val isImporting: Boolean = false,
     val showWebSearch: Boolean = false,
     val webSearchQuery: String = "volume",
@@ -52,15 +49,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
-    private var loadedCompositionPresetId: String? = null
-
     init {
         refreshPermissions()
 
         viewModelScope.launch {
             settingsRepository.settingsFlow.collect { settings ->
                 _uiState.update { it.copy(settings = settings) }
-                loadPreviewCompositionIfNeeded(settings.activePreset)
             }
         }
 
@@ -106,38 +100,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun previewLiveHud() {
-        if (!Settings.canDrawOverlays(app)) {
-            _uiState.update {
-                it.copy(feedbackMessage = "Grant 'Display over other apps' permission first.")
-            }
-            return
-        }
-        OverlayForegroundService.previewHud(app)
-    }
-
-    fun setPreviewProgress(progress: Float) {
-        _uiState.update { it.copy(previewProgress = progress.coerceIn(0f, 1f)) }
-    }
-
     fun setHudMode(mode: HudMode) {
         viewModelScope.launch { settingsRepository.setHudMode(mode) }
-    }
-
-    fun setSwipePosition(position: SwipePosition) {
-        viewModelScope.launch { settingsRepository.setSwipePosition(position) }
     }
 
     fun setHandleThickness(thickness: HandleThickness) {
         viewModelScope.launch { settingsRepository.setHandleThickness(thickness) }
     }
 
-    fun setShowSoundSprite(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setShowSoundSprite(enabled) }
+    fun setShowSpiritBuddy(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setShowSpiritBuddy(enabled) }
     }
 
     fun setEdgeSide(edgeSide: EdgeSide) {
         viewModelScope.launch { settingsRepository.setEdgeSide(edgeSide) }
+    }
+
+    fun setSwipePosition(position: SwipePosition) {
+        viewModelScope.launch { settingsRepository.setSwipePosition(position) }
     }
 
     fun setHandleOpacity(opacity: Float) {
@@ -160,20 +140,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsRepository.setAutoDetectStream(enabled) }
     }
 
-    fun setHapticsEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setHapticsEnabled(enabled) }
-    }
-
     fun setAutoStartOnBoot(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setAutoStartOnBoot(enabled) }
     }
 
-    fun setHudTimeoutMs(timeoutMs: Long) {
-        viewModelScope.launch { settingsRepository.setHudTimeoutMs(timeoutMs) }
-    }
-
-    fun setUseMaterialYouTint(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setUseMaterialYouTint(enabled) }
+    fun setAutoHideDelay(delay: AutoHideDelay) {
+        viewModelScope.launch { settingsRepository.setAutoHideDelay(delay) }
     }
 
     fun importLottieFile(uri: Uri) {
@@ -317,28 +289,5 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearFeedbackMessage() {
         _uiState.update { it.copy(feedbackMessage = null) }
-    }
-
-    private fun loadPreviewCompositionIfNeeded(preset: LottiePreset) {
-        if (loadedCompositionPresetId == preset.id && _uiState.value.previewComposition != null) {
-            return
-        }
-        loadedCompositionPresetId = preset.id
-        viewModelScope.launch {
-            val loaded = lottieFileManager.loadComposition(preset)
-            if (loadedCompositionPresetId == preset.id) {
-                _uiState.update { state ->
-                    state.copy(
-                        previewComposition = loaded.composition,
-                        previewEffectivePreset = loaded.effectivePreset,
-                        feedbackMessage = if (loaded.usedFallback) {
-                            "Custom file missing or corrupted; fell back to Standard Liquid Bar."
-                        } else {
-                            state.feedbackMessage
-                        }
-                    )
-                }
-            }
-        }
     }
 }

@@ -16,6 +16,9 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -33,8 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.vaishnavkk.volix.BuildConfig
-import com.vaishnavkk.volix.data.LottieFileManager
 import com.vaishnavkk.volix.data.WebLottieResult
+import com.vaishnavkk.volix.data.model.AutoHideDelay
 import com.vaishnavkk.volix.data.model.EdgeSide
 import com.vaishnavkk.volix.data.model.HandleThickness
 import com.vaishnavkk.volix.data.model.HudMode
@@ -42,7 +45,6 @@ import com.vaishnavkk.volix.data.model.LottiePreset
 import com.vaishnavkk.volix.data.model.SwipePosition
 import com.vaishnavkk.volix.service.logic.OrientationPositionCalculator
 import com.vaishnavkk.volix.ui.components.BehaviorSettingsCard
-import com.vaishnavkk.volix.ui.components.LottiePreviewCard
 import com.vaishnavkk.volix.ui.components.LottieWebSearchDialog
 import com.vaishnavkk.volix.ui.components.OrientationProfileCard
 import com.vaishnavkk.volix.ui.components.PermissionBannerCard
@@ -57,13 +59,11 @@ fun MainScreen(
     onRequestOverlayPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onToggleService: (Boolean) -> Unit,
-    onPreviewLiveHud: () -> Unit,
-    onPreviewProgressChange: (Float) -> Unit,
     onHudModeChange: (HudMode) -> Unit,
-    onSwipePositionChange: (SwipePosition) -> Unit,
     onHandleThicknessChange: (HandleThickness) -> Unit,
-    onShowSoundSpriteChange: (Boolean) -> Unit,
+    onShowSpiritBuddyChange: (Boolean) -> Unit,
     onEdgeSideChange: (EdgeSide) -> Unit,
+    onSwipePositionChange: (SwipePosition) -> Unit,
     onHandleOpacityChange: (Float) -> Unit,
     onHandleColorChange: (Long) -> Unit,
     onSensitivityChange: (Float) -> Unit,
@@ -77,10 +77,8 @@ fun MainScreen(
     onDownloadWebResult: (WebLottieResult) -> Unit,
     onImportDirectUrl: (String) -> Unit,
     onAutoDetectStreamChange: (Boolean) -> Unit,
-    onHapticsChange: (Boolean) -> Unit,
     onAutoStartOnBootChange: (Boolean) -> Unit,
-    onHudTimeoutChange: (Long) -> Unit,
-    onUseMaterialYouTintChange: (Boolean) -> Unit,
+    onAutoHideDelayChange: (AutoHideDelay) -> Unit,
     onConsumeFeedback: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -177,8 +175,8 @@ fun MainScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             if (!uiState.hasOverlayPermission || !uiState.hasNotificationPermission) {
                 item {
@@ -198,7 +196,7 @@ fun MainScreen(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = if (uiState.isServiceRunning) {
                             MaterialTheme.colorScheme.primaryContainer
@@ -211,7 +209,7 @@ fun MainScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -239,30 +237,43 @@ fun MainScreen(
             }
 
             val settings = uiState.settings
-            val previewHudShape = OrientationPositionCalculator.resolveHudShape(
-                presetSource = uiState.previewEffectivePreset.source,
+            val hudShape = OrientationPositionCalculator.resolveHudShape(
+                presetSource = settings.activePreset.source,
                 barRotationDegrees = 0f
             )
-            val previewRawResId = LottieFileManager.bundledRawResFor(uiState.previewEffectivePreset.source)
 
             item {
-                LottiePreviewCard(
-                    presetName = uiState.previewEffectivePreset.name,
-                    rawResId = previewRawResId,
-                    isCustomSelected = previewRawResId == null ||
-                        !com.vaishnavkk.volix.service.LottieMaterialYouTinter.shouldApplyDynamicTint(previewRawResId, true),
-                    composition = uiState.previewComposition,
-                    hudShape = previewHudShape,
-                    hudMode = settings.hudMode,
-                    onHudModeChange = onHudModeChange,
-                    showSoundSprite = settings.showSoundSprite,
-                    onShowSoundSpriteChange = onShowSoundSpriteChange,
-                    useMaterialYouTint = settings.useMaterialYouTint,
-                    onUseMaterialYouTintChange = onUseMaterialYouTintChange,
-                    progress = uiState.previewProgress,
-                    onProgressChange = onPreviewProgressChange,
-                    onPreviewOnScreen = if (uiState.hasOverlayPermission) onPreviewLiveHud else null
-                )
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(26.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text(
+                            text = "Overlay Size",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            HudMode.entries.forEachIndexed { index, mode ->
+                                SegmentedButton(
+                                    selected = settings.hudMode == mode,
+                                    onClick = { onHudModeChange(mode) },
+                                    shape = SegmentedButtonDefaults.itemShape(
+                                        index = index,
+                                        count = HudMode.entries.size
+                                    ),
+                                    label = { Text(mode.label) }
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             item {
@@ -270,6 +281,8 @@ fun MainScreen(
                     presets = settings.allPresets,
                     selectedPresetId = settings.activePreset.id,
                     isImporting = uiState.isImporting,
+                    showSpiritBuddy = settings.showSpiritBuddy,
+                    onShowSpiritBuddyChange = onShowSpiritBuddyChange,
                     onSelectPreset = onSelectPreset,
                     onDeletePreset = onDeletePreset,
                     onImportClick = onImportLottieClick,
@@ -280,9 +293,9 @@ fun MainScreen(
             item {
                 OrientationProfileCard(
                     edgeSide = settings.edgeSide,
-                    hudMode = settings.hudMode,
-                    hudShape = previewHudShape,
                     swipePosition = settings.swipePosition,
+                    hudMode = settings.hudMode,
+                    hudShape = hudShape,
                     handleThickness = settings.handleThickness,
                     handleOpacity = settings.handleOpacity,
                     handleColorArgb = settings.handleColorArgb,
@@ -300,9 +313,8 @@ fun MainScreen(
                 BehaviorSettingsCard(
                     settings = settings,
                     onAutoDetectStreamChange = onAutoDetectStreamChange,
-                    onHapticsChange = onHapticsChange,
                     onAutoStartOnBootChange = onAutoStartOnBootChange,
-                    onHudTimeoutChange = onHudTimeoutChange
+                    onAutoHideDelayChange = onAutoHideDelayChange
                 )
             }
 

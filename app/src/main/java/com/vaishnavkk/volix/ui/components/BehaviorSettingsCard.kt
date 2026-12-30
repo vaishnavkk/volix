@@ -10,23 +10,24 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.vaishnavkk.volix.data.model.AutoHideDelay
 import com.vaishnavkk.volix.data.model.OverlaySettings
-import java.util.Locale
 
 @Composable
 fun BehaviorSettingsCard(
     settings: OverlaySettings,
     onAutoDetectStreamChange: (Boolean) -> Unit,
-    onHapticsChange: (Boolean) -> Unit,
     onAutoStartOnBootChange: (Boolean) -> Unit,
-    onHudTimeoutChange: (Long) -> Unit,
+    onAutoHideDelayChange: (AutoHideDelay) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -38,8 +39,8 @@ fun BehaviorSettingsCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
                 text = "Behavior & System",
@@ -48,7 +49,6 @@ fun BehaviorSettingsCard(
 
             SettingSwitchRow(
                 title = "Auto-detect active stream",
-                subtitle = "Automatically switch between Media, Call, Ring, and Alarm.",
                 checked = settings.autoDetectStream,
                 onCheckedChange = onAutoDetectStreamChange
             )
@@ -56,44 +56,31 @@ fun BehaviorSettingsCard(
             HorizontalDivider()
 
             SettingSwitchRow(
-                title = "Haptic feedback",
-                subtitle = "Crisp pulse on each step and at 0% / 100%.",
-                checked = settings.hapticsEnabled,
-                onCheckedChange = onHapticsChange
-            )
-
-            HorizontalDivider()
-
-            SettingSwitchRow(
                 title = "Auto-start on boot",
-                subtitle = "Restart the overlay service automatically after reboot.",
                 checked = settings.autoStartOnBoot,
                 onCheckedChange = onAutoStartOnBootChange
             )
 
             HorizontalDivider()
 
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Auto-Hide Delay",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(
-                        text = String.format(Locale.US, "%.1fs", settings.hudTimeoutMs / 1000f),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Slider(
-                    value = settings.hudTimeoutMs.toFloat(),
-                    onValueChange = { onHudTimeoutChange(it.toLong()) },
-                    valueRange = OverlaySettings.MIN_HUD_TIMEOUT_MS.toFloat()..OverlaySettings.MAX_HUD_TIMEOUT_MS.toFloat(),
-                    steps = 8
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Auto-Hide Delay",
+                    style = MaterialTheme.typography.titleSmall
                 )
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    AutoHideDelay.entries.forEachIndexed { index, delay ->
+                        SegmentedButton(
+                            selected = settings.autoHideDelay == delay,
+                            onClick = { onAutoHideDelayChange(delay) },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = AutoHideDelay.entries.size
+                            ),
+                            label = { Text(delay.label) }
+                        )
+                    }
+                }
             }
         }
     }
@@ -102,23 +89,23 @@ fun BehaviorSettingsCard(
 @Composable
 private fun SettingSwitchRow(
     title: String,
-    subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(text = title, style = MaterialTheme.typography.titleSmall)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 14.dp)
+        )
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,11 +18,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -34,6 +37,8 @@ fun PresetSelectorCard(
     presets: List<LottiePreset>,
     selectedPresetId: String,
     isImporting: Boolean,
+    showSpiritBuddy: Boolean,
+    onShowSpiritBuddyChange: (Boolean) -> Unit,
     onSelectPreset: (String) -> Unit,
     onDeletePreset: (LottiePreset) -> Unit,
     onImportClick: () -> Unit,
@@ -49,41 +54,55 @@ fun PresetSelectorCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
                 Text(
-                    text = "LottieFiles Animations",
+                    text = "Buddy",
                     style = MaterialTheme.typography.titleMedium
                 )
-                Text(
-                    text = "6 Good Lock / Sound Assistant-inspired styles plus web search.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                Switch(
+                    checked = showSpiritBuddy,
+                    onCheckedChange = onShowSpiritBuddyChange
                 )
             }
 
-            presets.forEach { preset ->
-                val isSelected = preset.id == selectedPresetId
-                Surface(
-                    onClick = { onSelectPreset(preset.id) },
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
+            HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
+            Text(
+                text = "Animations",
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                presets.forEach { preset ->
+                    val isSelected = preset.id == selectedPresetId
+                    Surface(
+                        onClick = { onSelectPreset(preset.id) },
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .heightIn(min = 52.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 15.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Text(
                                 text = preset.name,
                                 style = MaterialTheme.typography.titleSmall,
@@ -91,44 +110,30 @@ fun PresetSelectorCard(
                                     MaterialTheme.colorScheme.onPrimaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
-                                }
-                            )
-                            Text(
-                                text = preset.description.ifBlank {
-                                    when {
-                                        preset.isBundled -> "Built-in style"
-                                        preset.isZip -> "Cached .lottie"
-                                        else -> "Cached .json"
-                                    }
                                 },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
+                                modifier = Modifier.weight(1f)
                             )
-                        }
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = "Selected",
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(end = if (preset.isBundled) 0.dp else 4.dp)
-                                )
-                            }
-                            if (!preset.isBundled) {
-                                IconButton(
-                                    onClick = { onDeletePreset(preset) },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (isSelected) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Delete,
-                                        contentDescription = "Delete preset",
-                                        tint = MaterialTheme.colorScheme.error
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Selected",
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(end = if (preset.isBundled) 0.dp else 4.dp)
                                     )
+                                }
+                                if (!preset.isBundled) {
+                                    IconButton(
+                                        onClick = { onDeletePreset(preset) },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Delete,
+                                            contentDescription = "Delete preset",
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -137,12 +142,17 @@ fun PresetSelectorCard(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 FilledTonalButton(
                     onClick = onSearchWebClick,
-                    modifier = Modifier.weight(1f)
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 46.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Search,
@@ -158,7 +168,10 @@ fun PresetSelectorCard(
                 OutlinedButton(
                     onClick = onImportClick,
                     enabled = !isImporting,
-                    modifier = Modifier.weight(1f)
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 46.dp)
                 ) {
                     if (isImporting) {
                         CircularProgressIndicator(

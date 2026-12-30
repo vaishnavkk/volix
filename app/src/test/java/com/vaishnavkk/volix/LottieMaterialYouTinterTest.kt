@@ -23,11 +23,6 @@ class LottieMaterialYouTinterTest {
     }
 
     @Test
-    fun overlaySettingsDefaultsUseMaterialYouTintToTrue() {
-        assertTrue(com.vaishnavkk.volix.data.model.OverlaySettings().useMaterialYouTint)
-    }
-
-    @Test
     fun shouldApplyDynamicTintOnlyWhenEnabledAndBundled() {
         assertTrue(
             LottieMaterialYouTinter.shouldApplyDynamicTint(

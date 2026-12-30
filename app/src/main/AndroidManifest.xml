@@ -4,9 +4,6 @@
     <!-- Required for edge swipe trigger handle and floating volume overlay -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-    <!-- Required for crisp haptic pulses on volume step changes -->
-    <uses-permission android:name="android.permission.VIBRATE" />
-
     <!-- Required for persistent overlay foreground service (Android 9+ and Android 14+/15+ specialUse) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />

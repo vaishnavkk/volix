@@ -14,7 +14,6 @@ import android.view.WindowManager
 import com.vaishnavkk.volix.data.model.EdgeSide
 import com.vaishnavkk.volix.data.model.HandleThickness
 import com.vaishnavkk.volix.data.model.HudMode
-import com.vaishnavkk.volix.data.model.SwipePosition
 import com.vaishnavkk.volix.service.logic.DisplayRotation
 import com.vaishnavkk.volix.service.logic.HudShape
 import com.vaishnavkk.volix.service.logic.OrientationPositionCalculator
@@ -24,7 +23,7 @@ import com.vaishnavkk.volix.service.logic.ScreenBounds
 
 /**
  * Bridges WindowMetrics (API 30+), safe display fallback (API 26–29), and DisplayRotation
- * with tight gravity-anchored WindowManager.LayoutParams bounds (zero dead padding).
+ * with tight physical-edge WindowManager.LayoutParams bounds (no auto-recentering on rotation).
  */
 class OrientationLayoutManager(
     private val context: Context,
@@ -80,24 +79,28 @@ class OrientationLayoutManager(
     fun computeHandleRect(
         mode: HudMode,
         edgeSide: EdgeSide,
-        swipePosition: SwipePosition = SwipePosition.CENTER,
-        handleThickness: HandleThickness = HandleThickness.STANDARD
+        handleThickness: HandleThickness = HandleThickness.STANDARD,
+        relativeEdgePosition: Float = OrientationPositionCalculator.DEFAULT_RELATIVE_EDGE_POSITION,
+        invertEdgeAxis: Boolean = false
     ): OverlayRect =
         OrientationPositionCalculator.calculateHandleRect(
             bounds = currentScreenBounds(),
             density = density,
             mode = mode,
             edgeSide = edgeSide,
-            swipePosition = swipePosition,
-            handleThickness = handleThickness
+            handleThickness = handleThickness,
+            relativeEdgePosition = relativeEdgePosition,
+            invertEdgeAxis = invertEdgeAxis
         )
 
     fun computeHudRect(
         mode: HudMode,
         edgeSide: EdgeSide,
         hudShape: HudShape,
-        swipePosition: SwipePosition = SwipePosition.CENTER,
-        includeSoundSprite: Boolean = false
+        handleThickness: HandleThickness = HandleThickness.STANDARD,
+        relativeEdgePosition: Float = OrientationPositionCalculator.DEFAULT_RELATIVE_EDGE_POSITION,
+        invertEdgeAxis: Boolean = false,
+        includeSpiritBuddy: Boolean = false
     ): OverlayRect =
         OrientationPositionCalculator.calculateHudRect(
             bounds = currentScreenBounds(),
@@ -105,8 +108,10 @@ class OrientationLayoutManager(
             mode = mode,
             edgeSide = edgeSide,
             hudShape = hudShape,
-            swipePosition = swipePosition,
-            includeSoundSprite = includeSoundSprite
+            handleThickness = handleThickness,
+            relativeEdgePosition = relativeEdgePosition,
+            invertEdgeAxis = invertEdgeAxis,
+            includeSpiritBuddy = includeSpiritBuddy
         )
 
     fun updateLayoutParams(params: WindowManager.LayoutParams, rect: OverlayRect) {
@@ -165,9 +170,9 @@ class OrientationLayoutManager(
     }
 
     private fun OverlayAnchor.toAndroidGravity(): Int = when (this) {
-        OverlayAnchor.START_CENTER_VERTICAL -> Gravity.START or Gravity.CENTER_VERTICAL
-        OverlayAnchor.END_CENTER_VERTICAL -> Gravity.END or Gravity.CENTER_VERTICAL
-        OverlayAnchor.TOP_CENTER_HORIZONTAL -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        OverlayAnchor.BOTTOM_CENTER_HORIZONTAL -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        OverlayAnchor.LEFT_TOP -> Gravity.LEFT or Gravity.TOP
+        OverlayAnchor.RIGHT_TOP -> Gravity.RIGHT or Gravity.TOP
+        OverlayAnchor.TOP_LEFT -> Gravity.TOP or Gravity.LEFT
+        OverlayAnchor.BOTTOM_LEFT -> Gravity.BOTTOM or Gravity.LEFT
     }
 }

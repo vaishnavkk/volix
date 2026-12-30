@@ -131,7 +131,6 @@ class LottieFileManager(context: Context) {
                 LottiePreset(
                     id = id,
                     name = cleanName,
-                    description = if (isZip) "Cached .lottie" else "Cached .json",
                     source = PresetSource.CUSTOM,
                     customFilePath = targetFile.absolutePath,
                     isZip = isZip

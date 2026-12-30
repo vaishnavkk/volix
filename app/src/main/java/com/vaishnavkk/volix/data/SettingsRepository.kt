@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.vaishnavkk.volix.data.model.AutoHideDelay
 import com.vaishnavkk.volix.data.model.EdgeSide
 import com.vaishnavkk.volix.data.model.HandleThickness
 import com.vaishnavkk.volix.data.model.HudMode
@@ -55,20 +56,20 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[Keys.EDGE_SIDE] = safeSide.name }
     }
 
-    suspend fun setHudMode(mode: HudMode) {
-        dataStore.edit { it[Keys.HUD_MODE] = mode.name }
-    }
-
     suspend fun setSwipePosition(position: SwipePosition) {
         dataStore.edit { it[Keys.SWIPE_POSITION] = position.name }
+    }
+
+    suspend fun setHudMode(mode: HudMode) {
+        dataStore.edit { it[Keys.HUD_MODE] = mode.name }
     }
 
     suspend fun setHandleThickness(thickness: HandleThickness) {
         dataStore.edit { it[Keys.HANDLE_THICKNESS] = thickness.name }
     }
 
-    suspend fun setShowSoundSprite(enabled: Boolean) {
-        dataStore.edit { it[Keys.SHOW_SOUND_SPRITE] = enabled }
+    suspend fun setShowSpiritBuddy(enabled: Boolean) {
+        dataStore.edit { it[Keys.SHOW_SPIRIT_BUDDY] = enabled }
     }
 
     suspend fun setHandleOpacity(opacity: Float) {
@@ -92,24 +93,12 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[Keys.AUTO_DETECT_STREAM] = enabled }
     }
 
-    suspend fun setHapticsEnabled(enabled: Boolean) {
-        dataStore.edit { it[Keys.HAPTICS_ENABLED] = enabled }
-    }
-
     suspend fun setAutoStartOnBoot(enabled: Boolean) {
         dataStore.edit { it[Keys.AUTO_START_ON_BOOT] = enabled }
     }
 
-    suspend fun setHudTimeoutMs(timeoutMs: Long) {
-        val clamped = timeoutMs.coerceIn(
-            OverlaySettings.MIN_HUD_TIMEOUT_MS,
-            OverlaySettings.MAX_HUD_TIMEOUT_MS
-        )
-        dataStore.edit { it[Keys.HUD_TIMEOUT_MS] = clamped }
-    }
-
-    suspend fun setUseMaterialYouTint(enabled: Boolean) {
-        dataStore.edit { it[Keys.USE_MATERIAL_YOU_TINT] = enabled }
+    suspend fun setAutoHideDelay(delay: AutoHideDelay) {
+        dataStore.edit { it[Keys.AUTO_HIDE_DELAY] = delay.name }
     }
 
     suspend fun setSelectedPresetId(presetId: String) {
@@ -154,36 +143,39 @@ class SettingsRepository(context: Context) {
             ?.let { name -> EdgeSide.SELECTABLE.firstOrNull { it.name == name } }
             ?: EdgeSide.RIGHT
 
+        val rawPosition = this[Keys.SWIPE_POSITION]
+        val swipePosition = rawPosition
+            ?.let { name -> SwipePosition.entries.firstOrNull { it.name == name } }
+            ?: SwipePosition.CENTER
+
         val rawMode = this[Keys.HUD_MODE]
         val hudMode = rawMode
             ?.let { name -> HudMode.entries.firstOrNull { it.name == name } }
             ?: HudMode.STANDARD
-
-        val rawSwipePos = this[Keys.SWIPE_POSITION]
-        val swipePosition = rawSwipePos
-            ?.let { name -> SwipePosition.entries.firstOrNull { it.name == name } }
-            ?: SwipePosition.CENTER
 
         val rawThickness = this[Keys.HANDLE_THICKNESS]
         val handleThickness = rawThickness
             ?.let { name -> HandleThickness.entries.firstOrNull { it.name == name } }
             ?: HandleThickness.STANDARD
 
+        val rawDelay = this[Keys.AUTO_HIDE_DELAY]
+        val autoHideDelay = rawDelay
+            ?.let { name -> AutoHideDelay.entries.firstOrNull { it.name == name } }
+            ?: AutoHideDelay.MEDIUM
+
         return OverlaySettings(
             serviceEnabled = this[Keys.SERVICE_ENABLED] ?: false,
             edgeSide = edgeSide,
-            hudMode = hudMode,
             swipePosition = swipePosition,
+            hudMode = hudMode,
             handleThickness = handleThickness,
-            showSoundSprite = this[Keys.SHOW_SOUND_SPRITE] ?: false,
+            showSpiritBuddy = this[Keys.SHOW_SPIRIT_BUDDY] ?: false,
             handleOpacity = this[Keys.HANDLE_OPACITY] ?: 0.35f,
             handleColorArgb = this[Keys.HANDLE_COLOR_ARGB] ?: 0xFF6B5CE7L,
             sensitivity = this[Keys.SENSITIVITY] ?: 1.0f,
             autoDetectStream = this[Keys.AUTO_DETECT_STREAM] ?: true,
-            hapticsEnabled = this[Keys.HAPTICS_ENABLED] ?: true,
             autoStartOnBoot = this[Keys.AUTO_START_ON_BOOT] ?: false,
-            hudTimeoutMs = this[Keys.HUD_TIMEOUT_MS] ?: OverlaySettings.DEFAULT_HUD_TIMEOUT_MS,
-            useMaterialYouTint = this[Keys.USE_MATERIAL_YOU_TINT] ?: true,
+            autoHideDelay = autoHideDelay,
             selectedPresetId = resolvedSelectedId,
             customPresets = customPresets
         ).sanitized()
@@ -216,7 +208,6 @@ class SettingsRepository(context: Context) {
                         LottiePreset(
                             id = id,
                             name = name,
-                            description = if (obj.optBoolean("isZip", false)) "Cached .lottie" else "Cached .json",
                             source = PresetSource.CUSTOM,
                             customFilePath = path,
                             isZip = obj.optBoolean("isZip", false)
@@ -230,18 +221,16 @@ class SettingsRepository(context: Context) {
     private object Keys {
         val SERVICE_ENABLED = booleanPreferencesKey("service_enabled")
         val EDGE_SIDE = stringPreferencesKey("edge_side")
-        val HUD_MODE = stringPreferencesKey("hud_mode")
         val SWIPE_POSITION = stringPreferencesKey("swipe_position")
+        val HUD_MODE = stringPreferencesKey("hud_mode")
         val HANDLE_THICKNESS = stringPreferencesKey("handle_thickness")
-        val SHOW_SOUND_SPRITE = booleanPreferencesKey("show_sound_sprite")
+        val SHOW_SPIRIT_BUDDY = booleanPreferencesKey("show_sound_sprite")
         val HANDLE_OPACITY = floatPreferencesKey("handle_opacity")
         val HANDLE_COLOR_ARGB = longPreferencesKey("handle_color_argb")
         val SENSITIVITY = floatPreferencesKey("sensitivity")
         val AUTO_DETECT_STREAM = booleanPreferencesKey("auto_detect_stream")
-        val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
-        val HUD_TIMEOUT_MS = longPreferencesKey("hud_timeout_ms")
-        val USE_MATERIAL_YOU_TINT = booleanPreferencesKey("use_material_you_tint")
+        val AUTO_HIDE_DELAY = stringPreferencesKey("auto_hide_delay")
         val SELECTED_PRESET_ID = stringPreferencesKey("selected_preset_id")
         val CUSTOM_PRESETS_JSON = stringPreferencesKey("custom_presets_json")
     }

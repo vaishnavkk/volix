@@ -1,10 +1,10 @@
 package com.vaishnavkk.volix
 
+import com.vaishnavkk.volix.data.model.AutoHideDelay
 import com.vaishnavkk.volix.data.model.EdgeSide
 import com.vaishnavkk.volix.data.model.HandleThickness
 import com.vaishnavkk.volix.data.model.HudMode
 import com.vaishnavkk.volix.data.model.OverlaySettings
-import com.vaishnavkk.volix.data.model.SwipePosition
 import com.vaishnavkk.volix.service.logic.HudShape
 import com.vaishnavkk.volix.service.logic.OrientationPositionCalculator
 import com.vaishnavkk.volix.service.logic.ScreenBounds
@@ -19,52 +19,99 @@ class SwipeControlsAndSpriteTest {
     private val landscapeBounds = ScreenBounds(widthPx = 2400, heightPx = 1080, insetLeftPx = 96, insetRightPx = 72)
 
     @Test
-    fun settingsDefaultsMatchDesignPlan() {
+    fun settingsDefaultsMatchCleanSpec() {
         val defaults = OverlaySettings()
-        assertEquals(SwipePosition.CENTER, defaults.swipePosition)
         assertEquals(HandleThickness.STANDARD, defaults.handleThickness)
-        assertFalse(defaults.showSoundSprite)
+        assertEquals(AutoHideDelay.MEDIUM, defaults.autoHideDelay)
+        assertFalse(defaults.showSpiritBuddy)
         assertEquals(listOf(EdgeSide.LEFT, EdgeSide.RIGHT), EdgeSide.SELECTABLE)
         assertEquals(listOf(HudMode.COMPACT, HudMode.STANDARD), HudMode.entries)
     }
 
     @Test
-    fun swipePositionMovesPortraitHandleAndHudWithoutLeavingInsets() {
-        val top = OrientationPositionCalculator.calculateHandleRect(
+    fun handleInsetAndThicknessApplyCleanlyWithoutRequiringPositionSetting() {
+        val thin = OrientationPositionCalculator.calculateHandleRect(
             portraitBounds, density = 3f, mode = HudMode.STANDARD, edgeSide = EdgeSide.RIGHT,
-            swipePosition = SwipePosition.TOP, handleThickness = HandleThickness.WIDE
+            handleThickness = HandleThickness.THIN, relativeEdgePosition = 0.25f
         )
-        val center = OrientationPositionCalculator.calculateHandleRect(
+        val std = OrientationPositionCalculator.calculateHandleRect(
             portraitBounds, density = 3f, mode = HudMode.STANDARD, edgeSide = EdgeSide.RIGHT,
-            swipePosition = SwipePosition.CENTER, handleThickness = HandleThickness.STANDARD
+            handleThickness = HandleThickness.STANDARD, relativeEdgePosition = 0.25f
         )
-        val bottom = OrientationPositionCalculator.calculateHandleRect(
+        val wide = OrientationPositionCalculator.calculateHandleRect(
             portraitBounds, density = 3f, mode = HudMode.STANDARD, edgeSide = EdgeSide.RIGHT,
-            swipePosition = SwipePosition.BOTTOM, handleThickness = HandleThickness.THIN
+            handleThickness = HandleThickness.WIDE, relativeEdgePosition = 0.25f
         )
 
-        assertTrue("Top must sit above Center", top.offsetY < center.offsetY)
-        assertTrue("Bottom must sit below Center", bottom.offsetY > center.offsetY)
-        assertEquals(108, top.width)    // 36dp * 3
-        assertEquals(66, center.width)  // 22dp * 3
-        assertEquals(42, bottom.width)  // 14dp * 3
+        val expectedInsetPx = (OrientationPositionCalculator.HANDLE_EDGE_INSET_DP * 3f).toInt()
+        assertEquals(expectedInsetPx, thin.offsetX)
+        assertEquals(expectedInsetPx, std.offsetX)
+        assertEquals(expectedInsetPx, wide.offsetX)
+        assertEquals(42, thin.width)   // 14dp * 3
+        assertEquals(66, std.width)    // 22dp * 3
+        assertEquals(108, wide.width)  // 36dp * 3
     }
 
     @Test
-    fun landscapeAlwaysAutoCentersAndSpriteReservesExactExtraHeight() {
-        val withoutSprite = OrientationPositionCalculator.calculateHudRect(
+    fun relativePositionRoundTripsAcrossRotationsAndBuddyReservesExtraHeight() {
+        val rel = 0.22f
+        val withoutBuddy = OrientationPositionCalculator.calculateHudRect(
             landscapeBounds, density = 2f, mode = HudMode.STANDARD, edgeSide = EdgeSide.TOP,
-            hudShape = HudShape.HORIZONTAL_BAR, swipePosition = SwipePosition.TOP,
-            includeSoundSprite = false
+            hudShape = HudShape.HORIZONTAL_BAR, relativeEdgePosition = rel,
+            invertEdgeAxis = false, includeSpiritBuddy = false
         )
-        val withSprite = OrientationPositionCalculator.calculateHudRect(
+        val withBuddy = OrientationPositionCalculator.calculateHudRect(
             landscapeBounds, density = 2f, mode = HudMode.STANDARD, edgeSide = EdgeSide.TOP,
-            hudShape = HudShape.HORIZONTAL_BAR, swipePosition = SwipePosition.BOTTOM,
-            includeSoundSprite = true
+            hudShape = HudShape.HORIZONTAL_BAR, relativeEdgePosition = rel,
+            invertEdgeAxis = false, includeSpiritBuddy = true
         )
 
-        assertEquals(withoutSprite.offsetX, withSprite.offsetX)
-        val expectedExtraPx = (OrientationPositionCalculator.SOUND_SPRITE_EXTRA_HEIGHT_DP * 2f).toInt()
-        assertEquals(withoutSprite.height + expectedExtraPx, withSprite.height)
+        assertEquals(withoutBuddy.offsetX, withBuddy.offsetX)
+        val expectedExtraPx = (OrientationPositionCalculator.SPIRIT_BUDDY_EXTRA_HEIGHT_DP * 2f).toInt()
+        assertEquals(withoutBuddy.height + expectedExtraPx, withBuddy.height)
+
+        val recovered = OrientationPositionCalculator.resolveRelativeFromScreenOffset(
+            screenCenterAlongEdgePx = withoutBuddy.offsetX + withoutBuddy.width / 2f,
+            edgeStartInsetPx = landscapeBounds.insetLeftPx,
+            usableEdgeSpanPx = landscapeBounds.usableWidthPx,
+            viewSpanAlongEdgePx = withoutBuddy.width,
+            invertEdgeAxis = false
+        )
+        assertTrue("Relative position should round-trip faithfully: $recovered vs $rel", kotlin.math.abs(recovered - rel) < 0.01f)
+    }
+
+    @Test
+    fun swipePositionPlacesHandleAtTopCenterAndBottomAndPreservesAcrossRotation() {
+        val topPos = com.vaishnavkk.volix.data.model.SwipePosition.TOP
+        val centerPos = com.vaishnavkk.volix.data.model.SwipePosition.CENTER
+        val bottomPos = com.vaishnavkk.volix.data.model.SwipePosition.BOTTOM
+
+        val topHandle = OrientationPositionCalculator.calculateHandleRect(
+            portraitBounds, density = 2f, mode = HudMode.STANDARD, edgeSide = EdgeSide.RIGHT,
+            relativeEdgePosition = topPos.relativePosition
+        )
+        val centerHandle = OrientationPositionCalculator.calculateHandleRect(
+            portraitBounds, density = 2f, mode = HudMode.STANDARD, edgeSide = EdgeSide.RIGHT,
+            relativeEdgePosition = centerPos.relativePosition
+        )
+        val bottomHandle = OrientationPositionCalculator.calculateHandleRect(
+            portraitBounds, density = 2f, mode = HudMode.STANDARD, edgeSide = EdgeSide.RIGHT,
+            relativeEdgePosition = bottomPos.relativePosition
+        )
+
+        assertTrue("TOP must sit above CENTER", topHandle.offsetY < centerHandle.offsetY)
+        assertTrue("CENTER must sit above BOTTOM", centerHandle.offsetY < bottomHandle.offsetY)
+
+        val landscapeTop = OrientationPositionCalculator.calculateHandleRect(
+            landscapeBounds, density = 2f, mode = HudMode.STANDARD, edgeSide = EdgeSide.TOP,
+            relativeEdgePosition = topPos.relativePosition, invertEdgeAxis = false
+        )
+        assertTrue("TOP must stay near left end in ROTATION_90", landscapeTop.offsetX < landscapeBounds.widthPx / 3)
+
+        val landscapeBottomInverted = OrientationPositionCalculator.calculateHandleRect(
+            landscapeBounds, density = 2f, mode = HudMode.STANDARD, edgeSide = EdgeSide.BOTTOM,
+            relativeEdgePosition = topPos.relativePosition, invertEdgeAxis = true
+        )
+        assertTrue("TOP must mirror near right end in ROTATION_270", landscapeBottomInverted.offsetX > landscapeBounds.widthPx / 2)
     }
 }

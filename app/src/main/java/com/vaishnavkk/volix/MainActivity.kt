@@ -63,13 +63,11 @@ class MainActivity : ComponentActivity() {
                     onRequestOverlayPermission = ::openOverlayPermissionSettings,
                     onRequestNotificationPermission = ::requestNotificationPermission,
                     onToggleService = viewModel::setServiceEnabled,
-                    onPreviewLiveHud = viewModel::previewLiveHud,
-                    onPreviewProgressChange = viewModel::setPreviewProgress,
                     onHudModeChange = viewModel::setHudMode,
-                    onSwipePositionChange = viewModel::setSwipePosition,
                     onHandleThicknessChange = viewModel::setHandleThickness,
-                    onShowSoundSpriteChange = viewModel::setShowSoundSprite,
+                    onShowSpiritBuddyChange = viewModel::setShowSpiritBuddy,
                     onEdgeSideChange = viewModel::setEdgeSide,
+                    onSwipePositionChange = viewModel::setSwipePosition,
                     onHandleOpacityChange = viewModel::setHandleOpacity,
                     onHandleColorChange = viewModel::setHandleColorArgb,
                     onSensitivityChange = viewModel::setSensitivity,
@@ -83,10 +81,8 @@ class MainActivity : ComponentActivity() {
                     onDownloadWebResult = viewModel::downloadWebResult,
                     onImportDirectUrl = viewModel::importDirectWebUrl,
                     onAutoDetectStreamChange = viewModel::setAutoDetectStream,
-                    onHapticsChange = viewModel::setHapticsEnabled,
                     onAutoStartOnBootChange = viewModel::setAutoStartOnBoot,
-                    onHudTimeoutChange = viewModel::setHudTimeoutMs,
-                    onUseMaterialYouTintChange = viewModel::setUseMaterialYouTint,
+                    onAutoHideDelayChange = viewModel::setAutoHideDelay,
                     onConsumeFeedback = viewModel::clearFeedbackMessage
                 )
             }

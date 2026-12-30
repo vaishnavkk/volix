@@ -12,21 +12,27 @@ enum class EdgeSide(val label: String) {
     }
 }
 
+enum class SwipePosition(val label: String, val relativePosition: Float) {
+    TOP("Top", 0.14f),
+    CENTER("Center", 0.50f),
+    BOTTOM("Bottom", 0.86f)
+}
+
 enum class HudMode(val label: String) {
     COMPACT("Compact"),
     STANDARD("Standard")
-}
-
-enum class SwipePosition(val label: String) {
-    TOP("Top"),
-    CENTER("Center"),
-    BOTTOM("Bottom")
 }
 
 enum class HandleThickness(val label: String, val dpLabel: String, val dp: Float) {
     THIN("Thin", "14 dp", 14f),
     STANDARD("Standard", "22 dp", 22f),
     WIDE("Wide", "36 dp", 36f)
+}
+
+enum class AutoHideDelay(val label: String, val millis: Long) {
+    SHORT("0.5s", 500L),
+    MEDIUM("1s", 1000L),
+    LONG("2s", 2000L)
 }
 
 enum class AudioStreamType(val label: String) {
@@ -49,7 +55,6 @@ enum class PresetSource {
 data class LottiePreset(
     val id: String,
     val name: String,
-    val description: String = "",
     val source: PresetSource,
     val customFilePath: String? = null,
     val isZip: Boolean = false
@@ -67,42 +72,36 @@ data class LottiePreset(
         val BUNDLED_WAVE = LottiePreset(
             id = ID_WAVE,
             name = "Wave",
-            description = "Flowing liquid wave edge animation",
             source = PresetSource.BUNDLED_WAVE
         )
 
         val BUNDLED_SOUND_ASSISTANT = LottiePreset(
             id = ID_SOUND_ASSISTANT,
             name = "Sound Assistant",
-            description = "One UI-inspired segmented glowing bar",
             source = PresetSource.BUNDLED_SOUND_ASSISTANT
         )
 
         val BUNDLED_LIQUID_BAR = LottiePreset(
             id = ID_LIQUID_BAR,
             name = "Standard Liquid Bar",
-            description = "Classic glassmorphic liquid fill bar",
             source = PresetSource.BUNDLED_LIQUID_BAR
         )
 
         val BUNDLED_SPEAKER = LottiePreset(
             id = ID_SPEAKER,
             name = "Pulsing Speaker",
-            description = "Dynamic speaker icon with mute & wave pulse",
             source = PresetSource.BUNDLED_SPEAKER
         )
 
         val BUNDLED_EQUALIZER = LottiePreset(
             id = ID_EQUALIZER,
             name = "Equalizer Glow",
-            description = "Reactive multi-bar equalizer track",
             source = PresetSource.BUNDLED_EQUALIZER
         )
 
         val BUNDLED_NEON_PILL = LottiePreset(
             id = ID_NEON_PILL,
             name = "Minimal Neon Pill",
-            description = "Ultra-minimal glowing stroke & bead",
             source = PresetSource.BUNDLED_NEON_PILL
         )
 
@@ -122,18 +121,16 @@ data class LottiePreset(
 data class OverlaySettings(
     val serviceEnabled: Boolean = false,
     val edgeSide: EdgeSide = EdgeSide.RIGHT,
-    val hudMode: HudMode = HudMode.STANDARD,
     val swipePosition: SwipePosition = SwipePosition.CENTER,
+    val hudMode: HudMode = HudMode.STANDARD,
     val handleThickness: HandleThickness = HandleThickness.STANDARD,
-    val showSoundSprite: Boolean = false,
+    val showSpiritBuddy: Boolean = false,
     val handleOpacity: Float = 0.35f,
     val handleColorArgb: Long = 0xFF6B5CE7L,
     val sensitivity: Float = 1.0f,
     val autoDetectStream: Boolean = true,
-    val hapticsEnabled: Boolean = true,
     val autoStartOnBoot: Boolean = false,
-    val hudTimeoutMs: Long = DEFAULT_HUD_TIMEOUT_MS,
-    val useMaterialYouTint: Boolean = true,
+    val autoHideDelay: AutoHideDelay = AutoHideDelay.MEDIUM,
     val selectedPresetId: String = LottiePreset.ID_LIQUID_BAR,
     val customPresets: List<LottiePreset> = emptyList()
 ) {
@@ -147,16 +144,12 @@ data class OverlaySettings(
     fun sanitized(): OverlaySettings = copy(
         edgeSide = if (edgeSide == EdgeSide.LEFT || edgeSide == EdgeSide.RIGHT) edgeSide else EdgeSide.RIGHT,
         handleOpacity = handleOpacity.coerceIn(0f, 1f),
-        sensitivity = sensitivity.coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY),
-        hudTimeoutMs = hudTimeoutMs.coerceIn(MIN_HUD_TIMEOUT_MS, MAX_HUD_TIMEOUT_MS)
+        sensitivity = sensitivity.coerceIn(MIN_SENSITIVITY, MAX_SENSITIVITY)
     )
 
     companion object {
         const val MIN_SENSITIVITY = 0.5f
         const val MAX_SENSITIVITY = 2.5f
-        const val MIN_HUD_TIMEOUT_MS = 500L
-        const val MAX_HUD_TIMEOUT_MS = 5000L
-        const val DEFAULT_HUD_TIMEOUT_MS = 1500L
 
         val PRESET_COLORS: List<Long> = listOf(
             0xFF6B5CE7L, // Indigo Violet

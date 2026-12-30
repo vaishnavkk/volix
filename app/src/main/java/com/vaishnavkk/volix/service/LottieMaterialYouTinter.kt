@@ -88,65 +88,75 @@ data class VolumeTintPalette(
                 val errorRed = if (isDark) 0xFFF2B8B5.toInt() else 0xFFB3261E.toInt()
 
                 return VolumeTintPalette(
-                    liquidStart = primary,
-                    liquidMid = ColorUtils.blendARGB(primary, tertiary, 0.5f),
-                    liquidEnd = tertiary,
-                    crest = primarySoft,
-                    bubble = if (isDark) 0xFFFFFFFF.toInt() else surfaceTrack,
+                    liquidStart = boostSunlightColor(primary, minLuminance = 0.42f, saturationBoost = 1.15f),
+                    liquidMid = boostSunlightColor(ColorUtils.blendARGB(primary, tertiary, 0.5f), minLuminance = 0.50f, saturationBoost = 1.18f),
+                    liquidEnd = boostSunlightColor(tertiary, minLuminance = 0.58f, saturationBoost = 1.18f),
+                    crest = 0xFFFFFFFF.toInt(),
+                    bubble = ColorUtils.blendARGB(secondary, 0xFFFFFFFF.toInt(), 0.82f),
                     ticks = onSurfaceTicks,
                     trackFill = surfaceTrack,
                     trackBorder = neutralOutline,
                     speakerMuted = muted,
-                    speakerActive = primary,
-                    speakerPeak = primarySoft,
-                    waveInner = primary,
-                    waveMid = ColorUtils.blendARGB(primary, tertiary, 0.45f),
-                    waveOuter = tertiary,
+                    speakerActive = boostSunlightColor(primary, minLuminance = 0.46f, saturationBoost = 1.15f),
+                    speakerPeak = boostSunlightColor(primarySoft, minLuminance = 0.64f, saturationBoost = 1.10f),
+                    waveInner = boostSunlightColor(primary, minLuminance = 0.46f, saturationBoost = 1.15f),
+                    waveMid = boostSunlightColor(ColorUtils.blendARGB(primary, tertiary, 0.45f), minLuminance = 0.52f, saturationBoost = 1.16f),
+                    waveOuter = boostSunlightColor(tertiary, minLuminance = 0.58f, saturationBoost = 1.18f),
                     muteCross = errorRed,
-                ).copy(
-                    // Keep bubble/crest crisp even on light wallpaper themes.
-                    bubble = ColorUtils.blendARGB(secondary, 0xFFFFFFFF.toInt(), 0.7f),
                 )
             }
 
-            // Material 3 baseline fallback for Android 8–11 (API 26–30)
+            // Material 3 baseline fallback for Android 8–11 (API 26–30), boosted for outdoor visibility
             return if (isDark) {
                 VolumeTintPalette(
-                    liquidStart = 0xFFD0BCFF.toInt(),
-                    liquidMid = 0xFF9ACBFF.toInt(),
-                    liquidEnd = 0xFFEFB8C8.toInt(),
-                    crest = 0xFFEADDFF.toInt(),
+                    liquidStart = 0xFFB8A6FF.toInt(),
+                    liquidMid = 0xFF7FD2FF.toInt(),
+                    liquidEnd = 0xFF5CEBFF.toInt(),
+                    crest = 0xFFFFFFFF.toInt(),
                     bubble = 0xFFFFFFFF.toInt(),
-                    ticks = 0xFFE6E0E9.toInt(),
-                    trackFill = 0xFF1D1B20.toInt(),
-                    trackBorder = 0xFF938F99.toInt(),
-                    speakerMuted = 0xFF938F99.toInt(),
-                    speakerActive = 0xFFD0BCFF.toInt(),
-                    speakerPeak = 0xFFEADDFF.toInt(),
-                    waveInner = 0xFFD0BCFF.toInt(),
-                    waveMid = 0xFFBAC3FF.toInt(),
-                    waveOuter = 0xFFEFB8C8.toInt(),
-                    muteCross = 0xFFF2B8B5.toInt(),
+                    ticks = 0xFFF2F4FA.toInt(),
+                    trackFill = 0xFF141824.toInt(),
+                    trackBorder = 0xFFB4B9C8.toInt(),
+                    speakerMuted = 0xFFA5ABB9.toInt(),
+                    speakerActive = 0xFFC5B6FF.toInt(),
+                    speakerPeak = 0xFF5CEBFF.toInt(),
+                    waveInner = 0xFFC5B6FF.toInt(),
+                    waveMid = 0xFF8FD9FF.toInt(),
+                    waveOuter = 0xFF5CEBFF.toInt(),
+                    muteCross = 0xFFFF8A80.toInt(),
                 )
             } else {
                 VolumeTintPalette(
-                    liquidStart = 0xFF6750A4.toInt(),
-                    liquidMid = 0xFF4F6B9E.toInt(),
-                    liquidEnd = 0xFF7D5260.toInt(),
-                    crest = 0xFFEADDFF.toInt(),
+                    liquidStart = 0xFF6B5CE7.toInt(),
+                    liquidMid = 0xFF00A8FF.toInt(),
+                    liquidEnd = 0xFF00D6F5.toInt(),
+                    crest = 0xFFFFFFFF.toInt(),
                     bubble = 0xFFFFFFFF.toInt(),
-                    ticks = 0xFF1D1B20.toInt(),
-                    trackFill = 0xFFF3EDF7.toInt(),
-                    trackBorder = 0xFF79747E.toInt(),
-                    speakerMuted = 0xFF79747E.toInt(),
-                    speakerActive = 0xFF6750A4.toInt(),
-                    speakerPeak = 0xFF4F378B.toInt(),
-                    waveInner = 0xFF6750A4.toInt(),
-                    waveMid = 0xFF625B71.toInt(),
-                    waveOuter = 0xFF7D5260.toInt(),
-                    muteCross = 0xFFB3261E.toInt(),
+                    ticks = 0xFF181C27.toInt(),
+                    trackFill = 0xFFF0F4FC.toInt(),
+                    trackBorder = 0xFF737B8E.toInt(),
+                    speakerMuted = 0xFF6F7686.toInt(),
+                    speakerActive = 0xFF6B5CE7.toInt(),
+                    speakerPeak = 0xFF0099B8.toInt(),
+                    waveInner = 0xFF6B5CE7.toInt(),
+                    waveMid = 0xFF00A8FF.toInt(),
+                    waveOuter = 0xFF00D6F5.toInt(),
+                    muteCross = 0xFFD93025.toInt(),
                 )
             }
+        }
+
+        @ColorInt
+        internal fun boostSunlightColor(
+            @ColorInt color: Int,
+            minLuminance: Float = 0.46f,
+            saturationBoost: Float = 1.15f
+        ): Int {
+            val hsv = FloatArray(3)
+            android.graphics.Color.colorToHSV(color, hsv)
+            hsv[1] = (hsv[1] * saturationBoost).coerceIn(0f, 1f)
+            hsv[2] = hsv[2].coerceAtLeast(minLuminance).coerceIn(0f, 1f)
+            return android.graphics.Color.HSVToColor((color ushr 24) and 0xFF, hsv)
         }
     }
 }

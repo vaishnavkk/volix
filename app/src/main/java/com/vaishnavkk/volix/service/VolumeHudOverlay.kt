@@ -55,8 +55,6 @@ class VolumeHudOverlay(
 
     private var isAttached = false
     private var requestedPresetId: String? = null
-    private var hasAppliedConfig = false
-    private var useMaterialYouTint: Boolean = true
     private var showSoundSprite: Boolean = false
     private var isCustomCompositionActive: Boolean = false
     var effectivePreset: LottiePreset = LottiePreset.BUNDLED_LIQUID_BAR
@@ -109,6 +107,21 @@ class VolumeHudOverlay(
 
         lottieView?.apply {
             setRenderMode(RenderMode.HARDWARE)
+            // Boost brightness & contrast subtly so all 6 bundled and custom animations pop outdoors.
+            val boostPaint = android.graphics.Paint().apply {
+                val contrast = 1.12f
+                val brightness = 16f
+                val matrix = android.graphics.ColorMatrix(
+                    floatArrayOf(
+                        contrast, 0f, 0f, 0f, brightness,
+                        0f, contrast, 0f, 0f, brightness,
+                        0f, 0f, contrast, 0f, brightness,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+                colorFilter = android.graphics.ColorMatrixColorFilter(matrix)
+            }
+            setLayerType(View.LAYER_TYPE_HARDWARE, boostPaint)
             repeatCount = 0
             pauseAnimation()
             progress = currentProgress
@@ -140,18 +153,8 @@ class VolumeHudOverlay(
         }
     }
 
-    fun applyPresetAndTint(preset: LottiePreset, useMaterialYouTint: Boolean) {
-        val presetChanged = requestedPresetId != preset.id
-        val tintChanged = !hasAppliedConfig || this.useMaterialYouTint != useMaterialYouTint
-        if (!presetChanged && !tintChanged) return
-
-        this.useMaterialYouTint = useMaterialYouTint
-        hasAppliedConfig = true
-
-        val palette = VolumeTintPalette.fromMaterialYou(context)
-        if (tintChanged) {
-            applyGlassThemeColors(palette)
-        }
+    fun applyPreset(preset: LottiePreset) {
+        if (requestedPresetId == preset.id) return
 
         val view = lottieView ?: return
         val bundledRawRes = LottieFileManager.bundledRawResFor(preset.source)
@@ -163,25 +166,10 @@ class VolumeHudOverlay(
             val previousEffectiveSource = effectivePreset.source
             effectivePreset = preset
 
-            if (presetChanged) {
-                loadBundledPreset(view, bundledRawRes, useMaterialYouTint, palette)
-            } else if (tintChanged) {
-                toggleTintOnLoadedBundled(view, bundledRawRes, useMaterialYouTint, palette)
-            }
+            loadBundledPreset(view, bundledRawRes)
 
             if (previousEffectiveSource != preset.source) {
                 onEffectivePresetChanged()
-            }
-            return
-        }
-
-        if (!presetChanged) {
-            if (!isCustomCompositionActive) {
-                val fallbackRawRes = LottieFileManager.bundledRawResFor(effectivePreset.source) ?: return
-                toggleTintOnLoadedBundled(view, fallbackRawRes, useMaterialYouTint, palette)
-            } else {
-                LottieMaterialYouTinter.detach(view)
-                LottieMaterialYouTinter.clearBundledCallbacks(view)
             }
             return
         }
@@ -199,9 +187,7 @@ class VolumeHudOverlay(
                 isCustomCompositionActive = false
                 loadBundledPreset(
                     view = targetView,
-                    rawResId = R.raw.minimal_vertical_liquid_bar,
-                    tintEnabled = this@VolumeHudOverlay.useMaterialYouTint,
-                    palette = VolumeTintPalette.fromMaterialYou(context),
+                    rawResId = R.raw.minimal_vertical_liquid_bar
                 )
             } else {
                 isCustomCompositionActive = true
@@ -221,17 +207,8 @@ class VolumeHudOverlay(
         }
     }
 
-    fun refreshTint() {
-        val palette = VolumeTintPalette.fromMaterialYou(context)
-        applyGlassThemeColors(palette)
-        val rawResId = LottieFileManager.bundledRawResFor(effectivePreset.source)
-        if (!isCustomCompositionActive &&
-            LottieMaterialYouTinter.shouldApplyDynamicTint(rawResId, useMaterialYouTint)
-        ) {
-            lottieView?.let { view ->
-                LottieMaterialYouTinter.applyTint(view, rawResId!!, palette)
-            }
-        }
+    fun refreshTheme() {
+        applyGlassThemeColors()
     }
 
     /**
@@ -329,7 +306,6 @@ class VolumeHudOverlay(
         volumeTextView = null
         layoutParams = null
         requestedPresetId = null
-        hasAppliedConfig = false
         isCustomCompositionActive = false
         lastDisplayedPercent = -1
         lastDisplayedStreamLabel = null
@@ -338,89 +314,36 @@ class VolumeHudOverlay(
 
     private fun loadBundledPreset(
         view: LottieAnimationView,
-        rawResId: Int,
-        tintEnabled: Boolean,
-        palette: VolumeTintPalette
+        rawResId: Int
     ) {
-        if (LottieMaterialYouTinter.shouldApplyDynamicTint(rawResId, tintEnabled)) {
-            LottieMaterialYouTinter.loadAndTint(
-                lottieView = view,
-                rawResId = rawResId,
-                palette = palette,
-                initialProgress = currentProgress,
-                progressProvider = { currentProgress },
-            )
-        } else {
-            LottieMaterialYouTinter.detach(view)
-            LottieMaterialYouTinter.clearBundledCallbacks(view)
-            view.setAnimation(rawResId)
-            view.repeatCount = 0
-            view.pauseAnimation()
-            view.progress = currentProgress
-            view.invalidate()
-        }
+        LottieMaterialYouTinter.detach(view)
+        LottieMaterialYouTinter.clearBundledCallbacks(view)
+        view.setAnimation(rawResId)
+        view.repeatCount = 0
+        view.pauseAnimation()
+        view.progress = currentProgress
+        view.invalidate()
     }
 
-    private fun toggleTintOnLoadedBundled(
-        view: LottieAnimationView,
-        rawResId: Int,
-        tintEnabled: Boolean,
-        palette: VolumeTintPalette
-    ) {
-        if (LottieMaterialYouTinter.shouldApplyDynamicTint(rawResId, tintEnabled)) {
-            if (view.composition != null) {
-                LottieMaterialYouTinter.applyTint(view, rawResId, palette)
-                view.pauseAnimation()
-                view.progress = currentProgress
-                view.invalidate()
-            } else {
-                LottieMaterialYouTinter.loadAndTint(
-                    lottieView = view,
-                    rawResId = rawResId,
-                    palette = palette,
-                    initialProgress = currentProgress,
-                    progressProvider = { currentProgress },
-                )
-            }
-        } else {
-            val savedProgress = currentProgress
-            LottieMaterialYouTinter.detach(view)
-            LottieMaterialYouTinter.clearBundledCallbacks(view)
-            view.setAnimation(rawResId)
-            view.repeatCount = 0
-            view.pauseAnimation()
-            view.progress = savedProgress
-            view.invalidate()
-        }
-    }
-
-    private fun applyGlassThemeColors(
-        palette: VolumeTintPalette = VolumeTintPalette.fromMaterialYou(context)
-    ) {
+    private fun applyGlassThemeColors() {
         val container = rootView ?: return
         val isDark = (context.resources.configuration.uiMode and
             Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        val useDynamic = useMaterialYouTint && !isCustomCompositionActive
-        val baseColor = when {
-            useDynamic -> palette.trackFill
-            isDark -> Color.rgb(18, 22, 34)
-            else -> Color.rgb(240, 244, 252)
-        }
-        val accentTint = if (useDynamic) palette.liquidEnd else Color.rgb(72, 188, 255)
+        val baseColor = if (isDark) Color.rgb(18, 22, 34) else Color.rgb(240, 244, 252)
+        val accentTint = Color.rgb(72, 188, 255)
         container.applyGlassTheme(
             isDark = isDark,
             baseColor = baseColor,
             accentTint = accentTint
         )
 
-        // High-contrast typography with opposing subtle shadow so text stays crisp over
+        // High-contrast typography with subtle shadow so text stays crisp over
         // both empty frosted glass tracks and bright filled liquid layers.
-        val isLightDynamicGlass = !isDark && useDynamic
-        val primaryTextColor = if (isLightDynamicGlass) Color.rgb(18, 22, 36) else Color.WHITE
-        val secondaryTextColor = if (isLightDynamicGlass) Color.rgb(38, 46, 70) else Color.rgb(236, 242, 255)
-        val shadowColor = if (isLightDynamicGlass) Color.argb(175, 255, 255, 255) else Color.argb(205, 0, 0, 0)
+        val primaryTextColor = Color.WHITE
+        val secondaryTextColor = Color.rgb(236, 242, 255)
+        val shadowColor = Color.argb(205, 0, 0, 0)
 
-        val spriteAccent = if (useDynamic) palette.liquidStart else Color.rgb(107, 92, 231)
+        val spriteAccent = Color.rgb(107, 92, 231)
         val spriteMutedBg = if (isDark) Color.rgb(42, 48, 66) else Color.rgb(225, 229, 240)
         val spriteMutedInk = if (isDark) Color.rgb(184, 192, 214) else Color.rgb(74, 80, 102)
         soundSpriteView?.applyTheme(spriteAccent, spriteMutedBg, spriteMutedInk)
