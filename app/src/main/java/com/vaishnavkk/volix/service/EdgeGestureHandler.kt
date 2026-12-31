@@ -139,6 +139,16 @@ class EdgeGestureHandler(
         }
     }
 
+    /**
+     * Cancels any in-progress gesture (e.g., on screen rotation) and returns true if a locked
+     * volume scrub was active so callers can trigger [Listener.onGestureEnd] and arm auto-hide.
+     */
+    fun cancelActiveGesture(): Boolean {
+        val wasLocked = lockState == GestureLockResult.LOCKED
+        reset()
+        return wasLocked
+    }
+
     fun release() {
         reset()
     }

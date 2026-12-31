@@ -87,7 +87,7 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
             val rotation = layoutManager.currentDisplayRotation()
             if (rotation != lastRotation) {
                 lastRotation = rotation
-                applyActiveLayout()
+                handleRotationTransition()
             }
         }
     }
@@ -155,7 +155,27 @@ class OverlayForegroundService : Service(), EdgeGestureHandler.Listener {
         super.onConfigurationChanged(newConfig)
         lastRotation = layoutManager.currentDisplayRotation()
         hudOverlay.refreshTheme(currentSettings.themeMode)
+        handleRotationTransition()
+    }
+
+    private fun handleRotationTransition() {
+        val wasDragging = gestureHandler.cancelActiveGesture()
+        if (wasDragging) {
+            stateController.onDragCancelled(SystemClock.uptimeMillis())
+            hudOverlay.onGestureEnded()
+            hudOverlay.scheduleHide(currentSettings.autoHideDelay.millis) {
+                stateController.onHide()
+            }
+        }
         applyActiveLayout()
+        val state = stateController.state.value
+        hudOverlay.onRotationChanged(
+            timeoutMs = currentSettings.autoHideDelay.millis,
+            isVisible = state.isVisible,
+            isDragging = state.isDragging
+        ) {
+            stateController.onHide()
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

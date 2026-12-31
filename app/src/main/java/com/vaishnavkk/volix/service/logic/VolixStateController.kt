@@ -58,6 +58,17 @@ class VolixStateController(
         _state.update { it.copy(isDragging = false) }
     }
 
+    /**
+     * Safely ends an interrupted drag (for example, when the device rotates mid-swipe)
+     * so `isDragging` never stays stuck true and block auto-hiding.
+     */
+    fun onDragCancelled(nowMs: Long) {
+        lastDragEndTimeMs = nowMs
+        _state.update { current ->
+            if (current.isDragging) current.copy(isDragging = false) else current
+        }
+    }
+
     fun onSystemVolumeChanged(
         volumeFraction: Float,
         activeStream: AudioStreamType,

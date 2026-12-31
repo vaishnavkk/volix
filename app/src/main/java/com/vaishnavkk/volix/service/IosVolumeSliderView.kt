@@ -73,9 +73,7 @@ class IosVolumeSliderView @JvmOverloads constructor(
         if (isDragging) startNarrowMorph()
     }
 
-    init {
-        setLayerType(LAYER_TYPE_SOFTWARE, null)
-    }
+    // Uses hardware-accelerated canvas rendering (no CPU software layer overhead).
 
     fun setOrientation(isHorizontal: Boolean) {
         if (horizontal != isHorizontal) {

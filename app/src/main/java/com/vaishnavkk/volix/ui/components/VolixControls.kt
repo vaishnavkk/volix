@@ -97,23 +97,23 @@ fun <T> SlidingPillSelector(
     var isPopping by remember { mutableStateOf(false) }
     LaunchedEffect(selectedIndex) {
         isPopping = true
-        delay(120L)
+        delay(65L)
         isPopping = false
     }
 
     val pillScaleX by animateFloatAsState(
-        targetValue = if (isPopping) 1.06f else 1f,
+        targetValue = if (isPopping) 1.05f else 1f,
         animationSpec = spring(
-            dampingRatio = 0.52f,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.60f,
+            stiffness = Spring.StiffnessHigh
         ),
         label = "pillPopScaleX"
     )
     val pillScaleY by animateFloatAsState(
-        targetValue = if (isPopping) 1.08f else 1f,
+        targetValue = if (isPopping) 1.07f else 1f,
         animationSpec = spring(
-            dampingRatio = 0.50f,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.58f,
+            stiffness = Spring.StiffnessHigh
         ),
         label = "pillPopScaleY"
     )
@@ -138,8 +138,8 @@ fun <T> SlidingPillSelector(
         val indicatorOffset by animateDpAsState(
             targetValue = segmentWidth * selectedIndex,
             animationSpec = spring(
-                dampingRatio = 0.60f,
-                stiffness = Spring.StiffnessMedium
+                dampingRatio = 0.68f,
+                stiffness = Spring.StiffnessHigh
             ),
             label = "pillIndicatorOffset"
         )
@@ -175,7 +175,7 @@ fun <T> SlidingPillSelector(
                 val isSelected = option == selectedOption
                 val textColor by animateColorAsState(
                     targetValue = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = tween(160),
+                    animationSpec = tween(90),
                     label = "pillTextColor"
                 )
                 Box(
@@ -228,7 +228,7 @@ fun GlassSwitch(
             return@LaunchedEffect
         }
         isJumping = true
-        delay(170L)
+        delay(85L)
         isJumping = false
     }
 
@@ -240,7 +240,7 @@ fun GlassSwitch(
         } else {
             if (isDark) Color(0xFF222226) else Color(0xFFE4E4E7)
         },
-        animationSpec = tween(200),
+        animationSpec = tween(100),
         label = "glassSwitchTrack"
     )
     val rimColor by animateColorAsState(
@@ -250,24 +250,24 @@ fun GlassSwitch(
             if (isDark) Color.White.copy(alpha = if (expanded) 0.32f else 0.14f)
             else Color.Black.copy(alpha = 0.08f)
         },
-        animationSpec = tween(180),
+        animationSpec = tween(95),
         label = "glassSwitchRim"
     )
 
     val trackScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else if (isJumping) 1.05f else 1f,
-        animationSpec = spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (isPressed) 0.95f else if (isJumping) 1.04f else 1f,
+        animationSpec = spring(dampingRatio = 0.54f, stiffness = Spring.StiffnessHigh),
         label = "glassSwitchTrackScale"
     )
 
     val knobWidth by animateDpAsState(
         targetValue = if (expanded) 34.dp else 24.dp,
-        animationSpec = spring(dampingRatio = 0.50f, stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessHigh),
         label = "glassSwitchKnobW"
     )
     val knobHeight by animateDpAsState(
         targetValue = if (expanded) 26.dp else 24.dp,
-        animationSpec = spring(dampingRatio = 0.50f, stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessHigh),
         label = "glassSwitchKnobH"
     )
     val knobOffset by animateDpAsState(
@@ -275,12 +275,12 @@ fun GlassSwitch(
             checked -> (56.dp - 6.dp - knobWidth).coerceAtLeast(0.dp)
             else -> 0.dp
         },
-        animationSpec = spring(dampingRatio = 0.54f, stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessHigh),
         label = "glassSwitchKnobX"
     )
     val knobTransparency by animateFloatAsState(
         targetValue = if (expanded) 0.38f else 0.96f,
-        animationSpec = tween(130),
+        animationSpec = tween(75),
         label = "glassSwitchGlassAlpha"
     )
 
@@ -359,7 +359,7 @@ fun GlassSlider(
     LaunchedEffect(tapToken) {
         if (tapToken == 0) return@LaunchedEffect
         isTapJumping = true
-        delay(160L)
+        delay(80L)
         isTapJumping = false
     }
 
@@ -369,22 +369,22 @@ fun GlassSlider(
 
     val trackHeight by animateDpAsState(
         targetValue = if (active) 10.dp else 7.dp,
-        animationSpec = spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessHigh),
         label = "glassTrackH"
     )
     val thumbWidth by animateDpAsState(
         targetValue = if (active) 40.dp else 26.dp,
-        animationSpec = spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(dampingRatio = 0.54f, stiffness = Spring.StiffnessHigh),
         label = "glassThumbW"
     )
     val thumbHeight by animateDpAsState(
         targetValue = if (active) 26.dp else 18.dp,
-        animationSpec = spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(dampingRatio = 0.54f, stiffness = Spring.StiffnessHigh),
         label = "glassThumbH"
     )
     val glassAlpha by animateFloatAsState(
         targetValue = if (active) 0.28f else 0.96f,
-        animationSpec = tween(140),
+        animationSpec = tween(75),
         label = "glassThumbAlpha"
     )
 

@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -21,13 +22,16 @@ import com.vaishnavkk.volix.R
 import com.vaishnavkk.volix.data.model.AppThemeMode
 import com.vaishnavkk.volix.data.model.EdgeSide
 import com.vaishnavkk.volix.data.model.VolumeStyle
+import com.vaishnavkk.volix.service.logic.AutoHideWatchdog
 import com.vaishnavkk.volix.service.logic.HudShape
 import com.vaishnavkk.volix.service.logic.OverlayRect
 import com.vaishnavkk.volix.service.logic.VolixUiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
  * Manages the floating overlay window hosting:
@@ -37,8 +41,8 @@ import kotlinx.coroutines.launch
  * - [VolumeStyle.LIQUID_BAR]: Alpha-matted Lottie liquid fill bar in Signal Orange.
  * - Optional **Buddy** hovering upright above custom styles (neutral 0-39%, Signal Orange >= 40%).
  *
- * Appear/dismiss transitions use iOS Liquid Glass jump-in / jump-out scale springs while active
- * drag progress remains strictly 1:1 zero-delay.
+ * Uses a monotonic [AutoHideWatchdog] polling loop so orientation changes, layout updates,
+ * or interrupted animations can never leave the volume pill stuck on screen.
  */
 class VolumeHudOverlay(
     private val context: Context,
@@ -66,11 +70,16 @@ class VolumeHudOverlay(
     private var currentShape: HudShape = HudShape.VERTICAL_BAR
     private var contentRotationDegrees: Float = 0f
     private var showBuddy: Boolean = false
-    private var hideJob: Job? = null
     private var currentProgress: Float = 0.5f
+    private var lastAutoHideTimeoutMs: Long = 1000L
 
-    private val jumpInInterpolator = OvershootInterpolator(1.35f)
-    private val jumpOutInterpolator = AccelerateInterpolator(1.5f)
+    private val watchdog = AutoHideWatchdog()
+    private var watchdogJob: Job? = null
+    private var isHiding: Boolean = false
+    private var onHiddenCallback: () -> Unit = {}
+
+    private val jumpInInterpolator = OvershootInterpolator(1.25f)
+    private val jumpOutInterpolator = AccelerateInterpolator(1.6f)
 
     fun attach(
         initialHudRect: OverlayRect,
@@ -187,15 +196,39 @@ class VolumeHudOverlay(
         }
     }
 
+    /**
+     * Called on every display rotation / configuration change so the auto-hide watchdog
+     * always stays armed (or fires immediately if the deadline already passed).
+     */
+    fun onRotationChanged(timeoutMs: Long, isVisible: Boolean, isDragging: Boolean, onHidden: () -> Unit) {
+        lastAutoHideTimeoutMs = timeoutMs.coerceAtLeast(AutoHideWatchdog.MIN_TIMEOUT_MS)
+        onHiddenCallback = onHidden
+        if (!isVisible || isDragging || currentStyle == VolumeStyle.DEFAULT) {
+            if (currentStyle == VolumeStyle.DEFAULT) {
+                hideImmediately()
+                onHidden()
+            }
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        watchdog.ensureArmed(now, lastAutoHideTimeoutMs, isVisible = true, isDragging = false)
+        if (watchdog.shouldHide(now, isVisible = true, isDragging = false)) {
+            startHideAnimation(onHidden)
+        } else {
+            ensureWatchdogLoop(onHidden)
+        }
+    }
+
     fun refreshTheme(themeMode: AppThemeMode = currentThemeMode) {
         currentThemeMode = themeMode
         applyThemeColors()
     }
 
     fun onGestureStarted() {
-        hideJob?.cancel()
+        stopWatchdog()
+        isHiding = false
         when (currentStyle) {
-            VolumeStyle.DEFAULT -> Unit // System UI handles display directly
+            VolumeStyle.DEFAULT -> Unit
             VolumeStyle.IOS -> {
                 iosSliderView?.onGestureStarted()
                 bulgeView?.swellIn()
@@ -224,7 +257,12 @@ class VolumeHudOverlay(
     }
 
     fun renderState(state: VolixUiState) {
-        if (!state.isVisible) return
+        if (!state.isVisible) {
+            if (wrapperView?.visibility == View.VISIBLE && !isHiding) {
+                hideImmediately()
+            }
+            return
+        }
 
         // When System volume style is selected, keep Volix's custom overlay completely hidden.
         if (currentStyle == VolumeStyle.DEFAULT) {
@@ -233,8 +271,11 @@ class VolumeHudOverlay(
         }
 
         val clamped = if (state.volumeFraction.isFinite()) state.volumeFraction.coerceIn(0f, 1f) else 0f
+        val volumeChanged = abs(clamped - currentProgress) > 0.0005f
+        val wrapper = wrapperView ?: return
+        val wasHidden = wrapper.visibility != View.VISIBLE
+
         currentProgress = clamped
-        hideJob?.cancel()
 
         when (currentStyle) {
             VolumeStyle.DEFAULT -> return
@@ -250,15 +291,36 @@ class VolumeHudOverlay(
             soundSpriteView?.updateVolume(clamped)
         }
 
-        val wrapper = wrapperView ?: return
-        if (wrapper.visibility != View.VISIBLE) {
+        // Only reset/disarm the auto-hide countdown when the user is actively dragging
+        // or the actual volume value changed. Config/rotation emissions MUST NOT kill
+        // an active auto-hide timer (fixes pill getting stuck after rotation!).
+        if (state.isDragging) {
+            stopWatchdog()
+            isHiding = false
+        } else if (volumeChanged && !wasHidden && !isHiding) {
+            watchdog.arm(SystemClock.uptimeMillis(), lastAutoHideTimeoutMs)
+            ensureWatchdogLoop(onHiddenCallback)
+        } else if (!isHiding) {
+            watchdog.ensureArmed(
+                nowMs = SystemClock.uptimeMillis(),
+                timeoutMs = lastAutoHideTimeoutMs,
+                isVisible = true,
+                isDragging = false
+            )
+            ensureWatchdogLoop(onHiddenCallback)
+        }
+
+        if (wasHidden || (state.isDragging && (isHiding || wrapper.alpha < 1f))) {
+            isHiding = false
             wrapper.animate().cancel()
-            wrapper.pivotX = wrapper.width / 2f
-            wrapper.pivotY = wrapper.height / 2f
-            wrapper.alpha = 0f
-            wrapper.scaleX = JUMP_START_SCALE
-            wrapper.scaleY = JUMP_START_SCALE
-            wrapper.visibility = View.VISIBLE
+            if (wasHidden) {
+                wrapper.pivotX = if (wrapper.width > 0) wrapper.width / 2f else 0f
+                wrapper.pivotY = if (wrapper.height > 0) wrapper.height / 2f else 0f
+                wrapper.alpha = 0f
+                wrapper.scaleX = JUMP_START_SCALE
+                wrapper.scaleY = JUMP_START_SCALE
+                wrapper.visibility = View.VISIBLE
+            }
             wrapper.animate()
                 .alpha(1f)
                 .scaleX(1f)
@@ -266,51 +328,99 @@ class VolumeHudOverlay(
                 .setDuration(JUMP_IN_DURATION_MS)
                 .setInterpolator(jumpInInterpolator)
                 .start()
-        } else if (wrapper.alpha < 1f) {
-            wrapper.animate().cancel()
-            wrapper.animate()
-                .alpha(1f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(120L)
-                .setInterpolator(jumpInInterpolator)
-                .start()
         }
     }
 
     fun scheduleHide(timeoutMs: Long, onHidden: () -> Unit = {}) {
-        hideJob?.cancel()
+        lastAutoHideTimeoutMs = timeoutMs.coerceAtLeast(AutoHideWatchdog.MIN_TIMEOUT_MS)
+        onHiddenCallback = onHidden
         if (currentStyle == VolumeStyle.DEFAULT) {
             hideImmediately()
             onHidden()
             return
         }
-        hideJob = scope.launch {
-            delay(timeoutMs.coerceAtLeast(300L))
-            bulgeView?.meltOut()
-            val wrapper = wrapperView ?: return@launch
-            wrapper.animate().cancel()
-            wrapper.pivotX = wrapper.width / 2f
-            wrapper.pivotY = wrapper.height / 2f
-            wrapper.animate()
-                .alpha(0f)
-                .scaleX(JUMP_END_SCALE)
-                .scaleY(JUMP_END_SCALE)
-                .setDuration(JUMP_OUT_DURATION_MS)
-                .setInterpolator(jumpOutInterpolator)
-                .withEndAction {
-                    wrapper.visibility = View.GONE
-                    wrapper.alpha = 0f
-                    wrapper.scaleX = JUMP_START_SCALE
-                    wrapper.scaleY = JUMP_START_SCALE
-                    onHidden()
+        isHiding = false
+        watchdog.arm(SystemClock.uptimeMillis(), lastAutoHideTimeoutMs)
+        ensureWatchdogLoop(onHidden)
+    }
+
+    private fun ensureWatchdogLoop(onHidden: () -> Unit) {
+        onHiddenCallback = onHidden
+        if (watchdogJob?.isActive == true) return
+        watchdogJob = scope.launch {
+            while (isActive) {
+                val now = SystemClock.uptimeMillis()
+                val visible = wrapperView?.visibility == View.VISIBLE
+                if (!visible) {
+                    watchdog.disarm()
+                    break
                 }
-                .start()
+                if (watchdog.shouldHide(now, isVisible = true, isDragging = false)) {
+                    startHideAnimation(onHiddenCallback)
+                    break
+                }
+                delay(AutoHideWatchdog.POLL_INTERVAL_MS)
+            }
         }
     }
 
+    private fun startHideAnimation(onHidden: () -> Unit) {
+        val wrapper = wrapperView
+        if (wrapper == null || wrapper.visibility != View.VISIBLE) {
+            watchdog.disarm()
+            isHiding = false
+            onHidden()
+            return
+        }
+        if (isHiding) return
+        isHiding = true
+        bulgeView?.meltOut()
+        wrapper.animate().cancel()
+        wrapper.pivotX = if (wrapper.width > 0) wrapper.width / 2f else 0f
+        wrapper.pivotY = if (wrapper.height > 0) wrapper.height / 2f else 0f
+        wrapper.animate()
+            .alpha(0f)
+            .scaleX(JUMP_END_SCALE)
+            .scaleY(JUMP_END_SCALE)
+            .setDuration(JUMP_OUT_DURATION_MS)
+            .setInterpolator(jumpOutInterpolator)
+            .withEndAction {
+                completeHide(onHidden)
+            }
+            .start()
+
+        // Hard safety net in case ViewPropertyAnimator is canceled or dropped by WindowManager
+        scope.launch {
+            delay(JUMP_OUT_DURATION_MS + 90L)
+            if (isHiding) {
+                completeHide(onHidden)
+            }
+        }
+    }
+
+    private fun completeHide(onHidden: () -> Unit) {
+        stopWatchdog()
+        isHiding = false
+        bulgeView?.resetImmediate()
+        wrapperView?.let { wrapper ->
+            wrapper.animate().cancel()
+            wrapper.visibility = View.GONE
+            wrapper.alpha = 0f
+            wrapper.scaleX = JUMP_START_SCALE
+            wrapper.scaleY = JUMP_START_SCALE
+        }
+        onHidden()
+    }
+
+    private fun stopWatchdog() {
+        watchdog.disarm()
+        watchdogJob?.cancel()
+        watchdogJob = null
+    }
+
     private fun hideImmediately() {
-        hideJob?.cancel()
+        stopWatchdog()
+        isHiding = false
         bulgeView?.resetImmediate()
         wrapperView?.let { wrapper ->
             wrapper.animate().cancel()
@@ -322,8 +432,8 @@ class VolumeHudOverlay(
     }
 
     fun detach() {
-        hideJob?.cancel()
-        hideJob = null
+        stopWatchdog()
+        isHiding = false
 
         val slot = lottieSlot
         val listener = slotLayoutChangeListener
@@ -470,9 +580,9 @@ class VolumeHudOverlay(
     }
 
     companion object {
-        private const val JUMP_IN_DURATION_MS = 190L
-        private const val JUMP_OUT_DURATION_MS = 165L
-        private const val JUMP_START_SCALE = 0.82f
-        private const val JUMP_END_SCALE = 0.84f
+        private const val JUMP_IN_DURATION_MS = 130L
+        private const val JUMP_OUT_DURATION_MS = 120L
+        private const val JUMP_START_SCALE = 0.84f
+        private const val JUMP_END_SCALE = 0.86f
     }
 }

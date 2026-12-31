@@ -8,7 +8,7 @@ A native Android app (Kotlin, `minSdk 26`, `targetSdk 35`) that replaces broken 
 
 ## Download
 
-[![Download volix.apk](https://img.shields.io/badge/Download-volix.apk_(v2.0.0)-FF5722?style=for-the-badge&logo=android&logoColor=white)](https://github.com/vaishnavkk/volix/releases/latest/download/volix.apk)
+[![Download volix.apk](https://img.shields.io/badge/Download-volix.apk_(v2.0.1)-FF5722?style=for-the-badge&logo=android&logoColor=white)](https://github.com/vaishnavkk/volix/releases/latest/download/volix.apk)
 
 **[Download the latest APK](https://github.com/vaishnavkk/volix/releases/latest/download/volix.apk)** from GitHub Releases.
 

@@ -68,7 +68,6 @@ class OneUiVolumeSliderView @JvmOverloads constructor(
     private var scaleAnimator: ValueAnimator? = null
 
     init {
-        setLayerType(LAYER_TYPE_SOFTWARE, null)
         applyTheme(false)
     }
 
