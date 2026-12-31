@@ -1,0 +1,22 @@
+name: Build with Gemini API Key
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up environment and run build
+        env:
+          GEMINI_API_KEY: AQ.Ab8RN6IJ_yETVF3lIi47jSe_TR6soNNz0DcpPh5HVDpztVLLRA
+        run: |
+          echo "GEMINI_API_KEY is configured for this run."
+          # Replace the line below with your actual build command, for example:
+          # ./gradlew assembleDebug
